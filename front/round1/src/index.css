@@ -1,0 +1,22 @@
+@import "tailwindcss";
+@import "galmuri/dist/galmuri.css";
+
+@theme {
+  --font-pixel: "Galmuri11", "Galmuri9", monospace;
+}
+
+body {
+  font-family: var(--font-pixel);
+  background: #1b1b1b;
+  color: #f5f0e6;
+}
+
+img.pixel {
+  image-rendering: pixelated;
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}

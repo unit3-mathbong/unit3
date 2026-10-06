@@ -1,0 +1,126 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Court from './Court';
+import { evaluate, height, rounds as defaultRounds } from './physics';
+import { request } from './api';
+import { fromVertex } from './vertex';
+import ShotControls from './ShotControls';
+
+const fresh = () => ({ round: 0, attempts: 0, points: 0, goals: 0, phase: 'aim', history: [], shots: [[], [], []], results: [], ball: null, message: '꼭짓점을 옮겨 수비벽 너머로! p는 좌우 위치, q는 최고 높이예요.', id: crypto.randomUUID() });
+const grade = (goals, points) => goals < 3 ? 'RETRY' : points >= 900 ? 'S' : points >= 600 ? 'A' : 'B';
+
+function Leaderboard({ refresh }) {
+  const [period, setPeriod] = useState('all');
+  const [state, setState] = useState({ loading: true, entries: [] });
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    setState({ loading: true, entries: [] });
+    request(`/rankings?period=${period}&limit=8`, { signal: controller.signal })
+      .then(data => setState({ entries: data.entries }))
+      .catch(error => { if (!controller.signal.aborted) setState({ entries: [], error: error.message }); });
+    return () => controller.abort();
+  }, [period, refresh, retry]);
+  return <aside className="ranking board" aria-labelledby="ranking-title">
+    <div className="board-bolts" /><p className="eyebrow">THE HONOR BOARD</p>
+    <h2 id="ranking-title">오늘의 슛,<br /><em>학교의 기록.</em></h2>
+    <div className="ranking-tabs" aria-label="랭킹 기간">{[['all', '전체 기록'], ['week', '최근 7일']].map(([key, title]) => <button key={key} aria-pressed={period === key} onClick={() => setPeriod(key)}>{title}</button>)}</div>
+    <div className="rank-heading"><span>선수 / 순위</span><span>POINTS</span></div>
+    <div className="rank-list" aria-live="polite">
+      {state.loading ? <p className="rank-empty">기록을 불러오는 중...</p> : state.error ? <div className="rank-empty"><p>기록실에 연결할 수 없어요.</p><button className="text-button" onClick={() => setRetry(v => v + 1)}>다시 연결하기 ↗</button></div> : !state.entries.length ? <p className="rank-empty">아직 등록된 기록이 없어요.<br />첫 번째 주인공이 되어보세요.</p> : state.entries.map(entry => <div className="rank-row" key={entry.id}><span className="rank-number">{String(entry.rank).padStart(2, '0')}</span><div><strong>{entry.nickname}</strong><small>{entry.goals} GOALS · {entry.grade}</small></div><b>{entry.points.toLocaleString()}</b></div>)}
+    </div>
+    <p className="ranking-note">한 경기의 기록이 순위에 반영됩니다.<br />동점은 성공 골 수, 먼저 등록한 순서로 결정해요.</p>
+    <div className="pennant"><span>MATH CLUB</span><strong>MC</strong><span>PLAY SMART. AIM HIGH.</span></div>
+  </aside>;
+}
+
+export default function App() {
+  const [game, setGame] = useState(fresh);
+  const [rounds, setRounds] = useState(defaultRounds);
+  const [courtReady, setCourtReady] = useState(false);
+  const [courtError, setCourtError] = useState('');
+  const [courtRetry, setCourtRetry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    setCourtReady(false); setCourtError('');
+    request(`/courts/${game.id}`, {signal: controller.signal}).then(levels => {
+      setRounds(levels.map(level => ({...level, obstacles: level.obstacles.map(box => ({...box, top: box.top ?? Infinity}))})));
+      setCourtReady(true);
+    }).catch(error => { if (!controller.signal.aborted) setCourtError(error.message); });
+    return () => controller.abort();
+  }, [game.id, courtRetry]);
+  const [p, setP] = useState('5.3'), [q, setQ] = useState('6.5');
+  const { a, b } = fromVertex(+p, +q);
+  const [panel, setPanel] = useState(null);
+  const panelRef = useRef(null);
+  const [grid, setGrid] = useState(true), [nickname, setNickname] = useState('도전자');
+  const [saving, setSaving] = useState(false), [saved, setSaved] = useState(null), [saveError, setSaveError] = useState('');
+  const [refresh, setRefresh] = useState(0);
+  const animation = useRef(0), locked = useRef(false), saveLock = useRef(false);
+  const level = rounds[game.round];
+  const valid = courtReady && p.trim() !== '' && q.trim() !== '' && +p >= 1 && +p <= 12 && +q >= 2.5 && +q <= 9 && Number.isFinite(a) && a >= -2 && a <= -.01 && b >= .1 && b <= 8;
+  useEffect(() => {
+    if (panel) panelRef.current.showModal();
+    else panelRef.current.close();
+  }, [panel]);
+  useEffect(() => () => cancelAnimationFrame(animation.current), []);
+
+  const shoot = useCallback(() => {
+    if (panel || locked.current || game.phase !== 'aim' || !valid) return;
+    locked.current = true;
+    const outcome = evaluate(+a, +b, level), attempt = game.attempts + 1;
+    const shot = { a: +a, b: +b, ...outcome };
+    const shots = game.shots.map((items, i) => i === game.round ? [...items, { a: +a, b: +b }] : items);
+    setGame(g => ({ ...g, phase: 'flying', attempts: attempt, shots, message: '공이 날아갑니다. 포물선을 따라가 보세요!' }));
+    const start = performance.now(), duration = Math.max(850, outcome.end * 160);
+    function frame(now) {
+      const t = Math.min(1, (now - start) / duration), x = outcome.end * t;
+      if (t < 1) { setGame(g => ({ ...g, ball: { x, y: height(x, +a, +b) } })); animation.current = requestAnimationFrame(frame); return; }
+      const done = outcome.success || attempt === 3;
+      const bonus = outcome.success ? (4 - attempt) * 100 + (outcome.perfect ? 50 : 0) : 0;
+      setGame(g => ({ ...g, phase: done ? 'round-end' : 'aim', points: g.points + bonus, goals: g.goals + Number(outcome.success), ball: done ? { x, y: height(x, +a, +b) } : null, history: outcome.success ? g.history : [...g.history, shot], results: done ? [...g.results, outcome.success] : g.results, message: outcome.success ? `${outcome.perfect ? '퍼펙트 스위시!' : '슛 성공!'} +${bonus}점. 멋진 포물선이에요.` : `${outcome.reason} ${done ? '이번 라운드가 끝났어요.' : `남은 기회 ${3 - attempt}번.`}` }));
+      locked.current = false;
+    }
+    animation.current = requestAnimationFrame(frame);
+  }, [a, b, game, level, valid, panel]);
+
+  useEffect(() => {
+    const key = event => { if (event.code === 'Space' && !event.repeat && !['INPUT', 'BUTTON', 'TEXTAREA', 'SELECT', 'A'].includes(event.target.tagName)) { event.preventDefault(); shoot(); } };
+    window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
+  }, [shoot]);
+
+  function restart() {
+    cancelAnimationFrame(animation.current); locked.current = false;
+    setGame(fresh()); setP('5.3'); setQ('6.5'); setSaved(null); setSaveError('');
+  }
+  function next() {
+    if (game.round === 2) setGame(g => ({ ...g, phase: 'complete', message: '경기 종료! 기록을 학교 명예의 전당에 남겨보세요.' }));
+    else setGame(g => ({ ...g, round: g.round + 1, attempts: 0, history: [], ball: null, phase: 'aim', message: '새로운 코트, 새로운 도전. 벽과 천장 사이의 길을 찾아보세요.' }));
+  }
+  async function save(event) {
+    event.preventDefault();
+    if (saveLock.current || saved || !nickname.trim()) return;
+    saveLock.current = true; setSaving(true); setSaveError('');
+    try {
+      const data = await request('/games', { method: 'POST', body: JSON.stringify({ submission_id: game.id, randomized: true, nickname: nickname.trim(), rounds: game.shots }) });
+      window.parent.postMessage({ type: 'round-complete', round: 3, recordId: data.id, advance: true }, window.location.origin);
+      setSaved(data); setRefresh(v => v + 1);
+    } catch (error) { setSaveError(error.message); }
+    finally { setSaving(false); saveLock.current = false; }
+  }
+
+  return <div className="gym-shell">
+    <header className="game-toolbar"><div><span className="eyebrow">BASKETBALL CHALLENGE</span><h1>포물선 코트</h1></div><nav aria-label="게임 메뉴"><button onClick={() => setPanel('help')}>조작 방법 ?</button></nav></header>
+    <main>
+      {!courtReady && <p role="status">{courtError || '새 코트를 준비하고 있어요...'}{courtError && <button onClick={() => setCourtRetry(v => v + 1)}>다시 불러오기</button>}</p>}
+      <div className="arena-layout"><section className="game-board board" aria-label="이차함수 농구 게임">
+        <div className="scoreboard"><div className="home-label">HOME COURT<small>PARABOLA CLUB</small></div><div><small>ROUND</small><strong>{String(game.round + 1).padStart(2, '0')}<span> / 03</span></strong></div><div><small>CHANCES</small><strong className="chances" aria-label={`남은 기회 ${3 - game.attempts}번`}>{[0, 1, 2].map(i => <i key={i} className={i < game.attempts ? 'used' : ''} />)}</strong></div><div><small>GOALS</small><strong>{String(game.goals).padStart(2, '0')}</strong></div><div className="points"><small>POINTS</small><strong>{String(game.points).padStart(4, '0')}</strong></div></div>
+        <div className="mission"><div><span className="round-badge">0{game.round + 1}</span><div><h2>{level.name}</h2><p>골대 ({level.x}, {level.y}) · 궤적은 x={level.preview}까지 공개</p></div></div></div>
+        <div className="court-wrap"><div className="court-label"><span><i /> LIVE PRACTICE</span><button aria-pressed={grid} onClick={() => setGrid(v => !v)}>좌표 {grid ? 'ON' : 'OFF'}</button></div><Court level={level} a={+a} b={+b} valid={valid} ball={game.ball} history={game.history} success={game.results[game.round] === true} grid={grid} /></div>
+        <div className={`message ${game.results[game.round] ? 'success' : ''}`} role="status"><span>COACH /</span>{game.message}</div>
+        {game.phase === 'complete' ? <section className="result"><p className="eyebrow">ROUND 03 COMPLETE</p><div className="result-score"><h2>{game.points}<small> / 1050 PTS</small></h2><span>{grade(game.goals, game.points)}</span></div><p>{game.results.map((ok, i) => `${i + 1}번째 슛 구간 ${ok ? '성공' : '실패'}`).join(' · ')}</p><button className="primary" disabled={saving} onClick={save}>{saving ? '기록 저장 중...' : '전체 결과 · 랭킹 등록 →'}</button><p className="error" role="alert">{saveError}</p></section> : <><ShotControls p={p} q={q} setP={setP} setQ={setQ} a={a} valid={valid} phase={game.phase} shoot={shoot} />{game.phase === 'round-end' && <button className="next-round" onClick={next}>{game.round === 2 ? '최종 결과 보기' : '다음 라운드로'} →</button>}</>}
+        <details className="obstacle-details"><summary>코트 장애물 좌표 확인</summary>{level.obstacles.map((box, i) => <p key={i}>{box.bottom === 0 ? '수비벽' : '천장'} · x={box.x}~{box.x + box.width} · {box.bottom === 0 ? `높이 ${box.top}` : `아랫면 ${box.bottom}`}</p>)}</details>
+      </section></div>
+    </main>
+    <dialog ref={panelRef} className="game-dialog" onCancel={() => setPanel(null)} onClose={() => setPanel(null)} aria-label={panel === 'ranking' ? '게임 랭킹' : '조작 방법'}><button className="dialog-close" onClick={() => setPanel(null)} autoFocus>닫기 ×</button>{panel === 'ranking' ? <Leaderboard refresh={refresh} /> : <section className="help-panel"><p className="eyebrow">HOW TO PLAY</p><h2>꼭짓점을 옮겨 골을 넣으세요.</h2><p><b>p · 좌우 위치</b><br />공이 가장 높이 올라가는 지점을 좌우로 옮깁니다.</p><p><b>q · 최고 높이</b><br />벽 위로, 천장 아래로 지나도록 높이를 조절합니다.</p><p>y = a(x − p)² + q<br />출발점 (0, 2)을 유지하도록 a = (2 − q) / p²가 자동 계산됩니다. 표시된 a는 반올림값이고 실제 판정은 원래 정밀도를 사용합니다.</p><p>슛 버튼 또는 Space로 던지세요. 각 구간마다 기회는 3번. 실패한 궤적을 보고 다시 조절하세요.</p><p>첫 슛 300점 · 두 번째 200점 · 세 번째 100점. 정중앙 득점 +50점. 3골과 900점 이상이면 S등급!</p></section>}</dialog>
+  </div>;
+}

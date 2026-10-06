@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240" shape-rendering="crispEdges">
+<defs><pattern id="tile" width="40" height="24" patternUnits="userSpaceOnUse"><path fill="#f3d49b" d="M0 0h40v24H0z"/><path fill="#ccaa76" d="M0 22h40v2H0zM0 0h2v24H0z"/></pattern></defs>
+<path fill="#eaf8ff" d="M0 0h320v240H0z"/><path fill="#d1ebed" d="M0 0h320l-40 48H40z"/><path fill="#fffbea" d="M40 48h240v96H40z"/>
+<path fill="#29b0ff" d="M0 112h40v128H0zM280 112h40v128h-40z"/><path fill="#54cc52" d="M40 110h240v34H40z"/>
+<path fill="url(#tile)" d="M40 144h240v96H40z"/><path fill="#193d57" d="M36 144h4v96h-4zM280 144h4v96h-4z"/>
+<path fill="#fffbea" d="M138 12h44v6h-44zM146 30h28v4h-28z"/>
+<g fill="#193d57"><path d="M4 36h28v60H4zM48 60h28v42H48zM244 60h28v42h-28zM288 36h28v60h-28z"/></g>
+<g fill="#29b0ff"><path d="M8 40h20v52H8zM52 64h20v34H52zM248 64h20v34h-20zM292 40h20v52h-20z"/></g>
+<g fill="#fffbea"><path d="M16 40h4v52h-4zM8 64h20v4H8zM60 64h4v34h-4zM52 80h20v4H52zM256 64h4v34h-4zM248 80h20v4h-20zM300 40h4v52h-4zM292 64h20v4h-20z"/></g>
+<path fill="#193d57" d="M132 64h56v68h-56z"/><path fill="#ffdf82" d="M136 68h48v60h-48z"/><path fill="#29b0ff" d="M142 74h14v24h-14zM164 74h14v24h-14z"/><path fill="#193d57" d="M158 68h4v60h-4zM150 106h4v4h-4zM166 106h4v4h-4z"/>
+<path fill="#236b8b" d="M122 46h76v14h-76z"/><text x="160" y="56" fill="#fffbea" font-family="monospace" font-size="8" text-anchor="middle">MATH CLUB</text>
+<path fill="#236b8b" d="M88 70h28v28H88zM204 70h28v28h-28z"/><path fill="#fffbea" d="M92 74h20v20H92zM208 74h20v20h-20z"/><path fill="#54cc52" d="M94 78h16v4H94zM210 78h16v4h-16z"/>
+<path fill="#29b0ff" d="M48 148h4v84h-4zM268 148h4v84h-4z"/><path fill="#fffbea" d="M152 164h16v4h-16zM152 196h16v4h-16z"/>
+</svg>

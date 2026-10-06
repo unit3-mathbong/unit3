@@ -1,0 +1,9 @@
+@import url('https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Jua&family=Press+Start+2P&display=swap');
+@import '../src/styles.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body { min-width: 320px; }
+.page { min-height: 100%; }

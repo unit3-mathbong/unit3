@@ -1,0 +1,55 @@
+name: math-integrated
+x-db-env: &db-env
+  MYSQL_HOST: db
+  MYSQL_PORT: 3306
+  MYSQL_USER: math
+  MYSQL_PASSWORD: ${MYSQL_PASSWORD:-math_local}
+  MYSQL_DATABASE: math_games
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-math_root_local}
+      <<: *db-env
+    volumes:
+      - math_data:/var/lib/mysql
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, 'mysqladmin ping -h localhost -uroot -p"$$MYSQL_ROOT_PASSWORD" --silent']
+      interval: 5s
+      timeout: 5s
+      retries: 40
+  round1:
+    build: ./backend
+    working_dir: /app/round1
+    environment: *db-env
+    depends_on:
+      db: {condition: service_healthy}
+  round2:
+    build: ./backend
+    working_dir: /app/round2
+    environment: *db-env
+    depends_on:
+      db: {condition: service_healthy}
+  round3:
+    build: ./backend
+    working_dir: /app/round3
+    command: [uvicorn, app.main:app, --host, 0.0.0.0, --port, '8000']
+    environment:
+      DATABASE_URL: mysql+pymysql://math:${MYSQL_PASSWORD:-math_local}@db:3306/math_games
+    depends_on:
+      db: {condition: service_healthy}
+  shared:
+    build: ./backend
+    working_dir: /app/shared
+    environment:
+      <<: *db-env
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+    depends_on:
+      db: {condition: service_healthy}
+  front:
+    build: ./front
+    ports: ['${PORT:-8090}:80']
+    depends_on: [round1, round2, round3, shared]
+volumes:
+  math_data:

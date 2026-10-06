@@ -1,0 +1,9 @@
+export default function ShotControls({ p, q, setP, setQ, a, valid, phase, shoot }) {
+  const disabled = phase !== 'aim';
+  return <form className="vertex-controls" onSubmit={event => { event.preventDefault(); shoot(); }}>
+    <div className="vertex-equation"><span className="eyebrow">나의 슛 / 꼭짓점형</span><div className="vertex-formula">y = <output aria-label="자동 계산된 a">{valid ? a.toFixed(3) : 'a'}</output>(x − <label><span className="sr-only">꼭짓점의 x좌표 p</span><input type="number" min="1" max="12" step="0.1" value={p} onChange={e => setP(e.target.value)} disabled={disabled} required /></label>)² + <label><span className="sr-only">꼭짓점의 높이 q</span><input type="number" min="2.5" max="9" step="0.1" value={q} onChange={e => setQ(e.target.value)} disabled={disabled} required /></label></div><p>출발점 (0, 2) 고정 · a는 자동 계산</p></div>
+    <p className="coordinate-help">수식의 p(좌우 위치)와 q(최고 높이)에 숫자를 입력하세요. 입력할 때마다 코트의 꼭짓점과 예상 궤적이 바로 바뀝니다.</p>
+    <button className="shoot primary" disabled={disabled || !valid}>슛 던지기 ↗<small>{phase === 'flying' ? 'IN THE AIR...' : 'SPACE TO SHOOT'}</small></button>
+    <p className="vertex-hint" role="status">{valid ? `꼭짓점 (${p}, ${q}) · p로 좌우, q로 높이를 조절하세요.` : 'p는 1~12, q는 2.5~9. 궤적이 너무 가파르거나 평평하면 p를 조절하세요.'}</p>
+  </form>;
+}
