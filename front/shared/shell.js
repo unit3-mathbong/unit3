@@ -1,4 +1,5 @@
-import { explain } from './guide.js';
+
+import { explain } from './guide.js?v=danpoong-2';
 
 const names = ['볼링', '야구', '농구'];
 const game = document.querySelector('#game');
