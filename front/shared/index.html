@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>스포츠 수학 · 3라운드 챌린지</title>
+<link rel="stylesheet" href="/shell.css">
+<link rel="stylesheet" href="/pixel-theme.css">
+<header><strong>SPORTS MATH - Unit3</strong><span id="progress">볼링 → 야구 → 농구</span><button id="next" hidden>다음 라운드로 →</button></header>
+<p id="status" role="status"></p>
+<main id="welcome"><small>부산소프트웨어마이스터고등학교</small><h1>오늘의 학교는<br>게임 스테이지!</h1><p>01 복도 볼링 · 02 운동장 야구 · 03 체육관 농구</p><p>각 게임의 모든 문제를 마치고 기록을 저장하면 다음 라운드가 열립니다.</p><button id="start">등교! 챌린지 시작 →</button></main>
+<iframe id="game" title="현재 라운드 게임" hidden></iframe>
+<section id="registration-screen" hidden><p>ALL ROUNDS COMPLETE</p><h1>세 라운드 완주!</h1><p id="final-scores"></p><form id="registration-form"><label for="final-nickname">랭킹에 남길 이름 (최대 12자)</label><input id="final-nickname" maxlength="12" required autocomplete="nickname"><button id="register-submit">랭킹 등록</button></form><p id="registration-status" role="status"></p><button id="finish-home" hidden>게임 종료 · 메인으로</button></section>
+<section id="ranking-screen" hidden aria-labelledby="ranking-title"><h1 id="ranking-title">학교 명예의 전당</h1><p>완주한 경기만 표시합니다. 각 게임 점수를 100점으로 환산한 합계(300점 만점) 순, 동점은 먼저 완주한 순입니다.</p><div class="ranking-scroll"><table><thead><tr><th>순위</th><th>이름</th><th>볼링 / 6</th><th>야구 / 3</th><th>농구 / 1050</th><th>환산 / 300</th></tr></thead><tbody id="ranking-rows"></tbody></table></div><p id="ranking-status" role="status"></p><button id="ranking-retry">새로고침</button><button id="ranking-home">메인으로</button></section>
+<script type="module" src="/shell.js?v=danpoong-2"></script>
+<link rel="stylesheet" href="/guide.css?v=danpoong-2">
+</html>

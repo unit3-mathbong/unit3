@@ -1,0 +1,140 @@
+import os
+from contextlib import asynccontextmanager
+from uuid import uuid4
+
+import pymysql
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
+from analytics import initialize, install
+
+@asynccontextmanager
+async def lifespan(app):
+    initialize(connect)
+    with connect() as db, db.cursor() as cursor:
+        cursor.execute('''CREATE TABLE IF NOT EXISTS tournament_registrations (
+            session_id CHAR(36) PRIMARY KEY,
+            nickname VARCHAR(12) NOT NULL,
+            registered_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (session_id) REFERENCES game_sessions(id)
+        )''')
+        db.commit()
+    yield
+
+
+app = FastAPI(title="Math tournament", lifespan=lifespan)
+
+
+def connect():
+    return pymysql.connect(host=os.environ['MYSQL_HOST'], user=os.environ['MYSQL_USER'],
+                           password=os.environ['MYSQL_PASSWORD'], database=os.environ['MYSQL_DATABASE'],
+                           charset='utf8mb4', cursorclass=pymysql.cursors.DictCursor)
+
+
+class Result(BaseModel):
+    record_id: int = Field(gt=0)
+
+
+install(app, connect)
+
+
+@app.get('/api/rankings')
+def rankings():
+    with connect() as db, db.cursor() as cursor:
+        cursor.execute('''
+            SELECT s.id, g.nickname, r1.score AS bowling, r2.score AS baseball,
+                   r3.score AS basketball, s.finished_at,
+                   ROUND((r1.score / 6 + r2.score / 3 + r3.score / 1050) * 100, 2) AS total
+            FROM game_sessions s
+            JOIN session_results r1 ON r1.session_id=s.id AND r1.round_no=1
+            JOIN session_results r2 ON r2.session_id=s.id AND r2.round_no=2
+            JOIN session_results r3 ON r3.session_id=s.id AND r3.round_no=3
+            JOIN tournament_registrations g ON g.session_id=s.id
+            WHERE s.next_round=4 AND s.finished_at IS NOT NULL
+            ORDER BY (r1.score / 6 + r2.score / 3 + r3.score / 1050) DESC,
+                     s.finished_at ASC, s.id ASC LIMIT 100
+        ''')
+        return {'entries': cursor.fetchall()}
+
+
+class Registration(BaseModel):
+    nickname: str = Field(min_length=1, max_length=12)
+
+
+@app.post('/api/sessions/{session_id}/register')
+def register(session_id: str, payload: Registration):
+    nickname = payload.nickname.strip()
+    if not nickname:
+        raise HTTPException(422, '이름을 입력해 주세요.')
+    with connect() as db, db.cursor() as cursor:
+        cursor.execute('SELECT next_round FROM game_sessions WHERE id=%s FOR UPDATE', (session_id,))
+        current = cursor.fetchone()
+        if not current or current['next_round'] != 4:
+            raise HTTPException(409, '세 라운드를 먼저 완료해 주세요.')
+        cursor.execute('SELECT nickname FROM tournament_registrations WHERE session_id=%s', (session_id,))
+        existing = cursor.fetchone()
+        if existing and existing['nickname'] != nickname:
+            raise HTTPException(409, '이미 등록된 경기입니다.')
+        if not existing:
+            cursor.execute('INSERT INTO tournament_registrations (session_id,nickname) VALUES (%s,%s)', (session_id, nickname))
+        db.commit()
+    return {'nickname': nickname}
+
+
+@app.post('/api/sessions', status_code=201)
+def start():
+    session_id = str(uuid4())
+    with connect() as db, db.cursor() as cursor:
+        cursor.execute('INSERT INTO game_sessions (id) VALUES (%s)', (session_id,))
+        db.commit()
+    return {'id': session_id}
+
+
+@app.get('/api/sessions/{session_id}')
+def session(session_id: str):
+    with connect() as db, db.cursor() as cursor:
+        cursor.execute('SELECT * FROM game_sessions WHERE id=%s', (session_id,))
+        result = cursor.fetchone()
+        if not result:
+            raise HTTPException(404, '플레이 기록을 찾을 수 없습니다.')
+        cursor.execute('SELECT round_no, record_id, score FROM session_results WHERE session_id=%s ORDER BY round_no', (session_id,))
+        result['results'] = cursor.fetchall()
+        cursor.execute('SELECT nickname FROM tournament_registrations WHERE session_id=%s', (session_id,))
+        result['registration'] = cursor.fetchone()
+        return result
+
+
+@app.post('/api/sessions/{session_id}/rounds/{round_no}')
+def finish(session_id: str, round_no: int, result: Result):
+    queries = {
+        1: 'SELECT score FROM round1_games WHERE id=%s AND finished_at IS NOT NULL',
+        2: 'SELECT score FROM round2_rankings WHERE id=%s',
+        3: 'SELECT points AS score FROM round3_game_results WHERE id=%s',
+    }
+    if round_no not in queries:
+        raise HTTPException(404, '없는 라운드입니다.')
+    with connect() as db, db.cursor() as cursor:
+        cursor.execute('SELECT * FROM game_sessions WHERE id=%s FOR UPDATE', (session_id,))
+        current = cursor.fetchone()
+        if not current:
+            raise HTTPException(404, '없는 플레이입니다.')
+        cursor.execute('SELECT record_id FROM session_results WHERE session_id=%s AND round_no=%s', (session_id, round_no))
+        existing = cursor.fetchone()
+        if existing:
+            if existing['record_id'] != result.record_id:
+                raise HTTPException(409, '이미 다른 기록으로 완료한 라운드입니다.')
+            return {'ok': True}
+        if current['next_round'] != round_no:
+            raise HTTPException(409, '이전 라운드를 먼저 완료해 주세요.')
+        cursor.execute(queries[round_no], (result.record_id,))
+        record = cursor.fetchone()
+        if not record:
+            raise HTTPException(409, '게임 기록을 먼저 저장해 주세요.')
+        cursor.execute('SELECT session_id FROM session_results WHERE round_no=%s AND record_id=%s', (round_no, result.record_id))
+        if cursor.fetchone():
+            raise HTTPException(409, '이미 연결된 게임 기록입니다.')
+        cursor.execute('INSERT INTO session_results (session_id, round_no, record_id, score) VALUES (%s,%s,%s,%s)',
+                       (session_id, round_no, result.record_id, record['score']))
+        cursor.execute('UPDATE game_sessions SET next_round=%s, finished_at=IF(%s=3, CURRENT_TIMESTAMP, NULL) WHERE id=%s',
+                       (round_no + 1, round_no, session_id))
+        db.commit()
+    return {'ok': True}

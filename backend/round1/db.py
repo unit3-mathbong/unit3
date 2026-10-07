@@ -1,0 +1,106 @@
+"""부스 기록용 MySQL 저장소. 게임 진행 상태는 여기 저장하지 않는다."""
+
+import os
+from datetime import datetime, timezone
+
+import pymysql
+from pymysql.cursors import DictCursor
+
+TOP_LIMIT = 5
+
+
+REQUIRED_ENV = ("MYSQL_HOST", "MYSQL_PORT", "MYSQL_USER", "MYSQL_PASSWORD", "MYSQL_DATABASE")
+
+
+def _connection_settings() -> dict[str, str]:
+    missing = [name for name in REQUIRED_ENV if not os.environ.get(name)]
+    if missing:
+        raise RuntimeError(
+            f"DB 접속 환경변수가 비어 있습니다: {', '.join(missing)}. "
+            "실행 전에 `set -a; . ./.env; set +a`로 .env를 불러오세요."
+        )
+    return {name: os.environ[name] for name in REQUIRED_ENV}
+
+
+# ponytail: 요청마다 새 연결. 부스는 태블릿 한 대가 한 번에 한 판만 돌린다.
+# 동시 접속이 늘면 여기에 커넥션 풀을 넣는다.
+def connect():
+    settings = _connection_settings()
+    return pymysql.connect(
+        host=settings["MYSQL_HOST"],
+        port=int(settings["MYSQL_PORT"]),
+        user=settings["MYSQL_USER"],
+        password=settings["MYSQL_PASSWORD"],
+        database=settings["MYSQL_DATABASE"],
+        autocommit=True,
+        charset="utf8mb4",
+        cursorclass=DictCursor,
+    )
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def start_game(public_id: str) -> int:
+    with connect() as connection, connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO round1_games (public_id, started_at) VALUES (%s, %s)",
+            (public_id, _now()),
+        )
+        return cursor.lastrowid
+
+
+def save_attempt(
+    game_id: int,
+    stage: str,
+    attempt_no: int,
+    problem_code: str,
+    answer: float,
+    correct: bool,
+    outcome: str | None = None,
+) -> None:
+    with connect() as connection, connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO round1_attempts"
+            " (game_id, stage, attempt_no, problem_code, answer, correct, outcome, created_at)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+            (game_id, stage, attempt_no, problem_code, answer, correct, outcome, _now()),
+        )
+
+
+def attempts_of(game_id: int) -> list[dict]:
+    with connect() as connection, connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT stage, attempt_no, problem_code, answer, correct, outcome"
+            " FROM round1_attempts WHERE game_id = %s ORDER BY id",
+            (game_id,),
+        )
+        return list(cursor.fetchall())
+
+
+def finish_game(game_id: int, ball_points: int, split_points: int, duration_ms: int) -> None:
+    with connect() as connection, connection.cursor() as cursor:
+        cursor.execute(
+            "UPDATE round1_games SET finished_at = %s, ball_points = %s, split_points = %s,"
+            " score = %s, duration_ms = %s WHERE id = %s",
+            (_now(), ball_points, split_points, ball_points + split_points, duration_ms, game_id),
+        )
+
+
+def ranking(game_id: int) -> tuple[int, list[dict]]:
+    with connect() as connection, connection.cursor() as cursor:
+        cursor.execute("SELECT score, duration_ms FROM round1_games WHERE id = %s", (game_id,))
+        me = cursor.fetchone()
+        cursor.execute(
+            "SELECT COUNT(*) AS better FROM round1_games WHERE finished_at IS NOT NULL"
+            " AND (score > %s OR (score = %s AND duration_ms < %s))",
+            (me["score"], me["score"], me["duration_ms"]),
+        )
+        rank = cursor.fetchone()["better"] + 1
+        cursor.execute(
+            "SELECT id AS number, score, duration_ms FROM round1_games WHERE finished_at IS NOT NULL"
+            " ORDER BY score DESC, duration_ms ASC LIMIT %s",
+            (TOP_LIMIT,),
+        )
+        return rank, list(cursor.fetchall())

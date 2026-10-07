@@ -1,0 +1,163 @@
+import time
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+from uuid import uuid4
+
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
+
+import db
+from games.bowling.circle import BallProblem
+from games.bowling.game import BowlingGame, StageResult, WrongStageError
+from games.bowling.split import PINS, SplitProblem, aim_point, throw_outcome
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # DB 접속 환경변수가 없으면 여기서 바로 실패해 서버가 뜨지 않는다.
+    # (안 그러면 첫 "시작하기" 요청에서야 500으로 터진다.)
+    db._connection_settings()
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
+
+
+@dataclass
+class Session:
+    game: BowlingGame
+    number: int
+    started_at: float = field(default_factory=time.monotonic)
+    ball_points: int = 0
+
+
+sessions: dict[str, Session] = {}
+
+
+class Answer(BaseModel):
+    answer: float = Field(gt=-1000, lt=1000)  # NaN/inf는 이 비교를 통과하지 못한다
+
+
+def session_for(game_id: str) -> Session:
+    try:
+        return sessions[game_id]
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Game not found") from None
+
+
+def problem_data(problem: BallProblem | SplitProblem) -> dict:
+    if isinstance(problem, BallProblem):
+        return {"question": problem.question}
+    split, ball = problem.split, problem.ball
+    direction = "왼쪽" if split.direction == "left" else "오른쪽"
+    pins = "·".join(str(pin) for pin in split.pins)
+    return {
+        "question": (
+            f"{pins}번 핀이 남았습니다. 1단계에서 크기를 구한 그 공(둘레 {ball.circumference}cm)으로 던집니다. "
+            f"{split.target}번 핀은 레인 왼쪽 가장자리에서 {PINS[split.target] + split.shift}cm 지점에 있습니다. "
+            f"{split.target}번 핀을 {direction}으로 튕기려면 공 중심이 어디를 지나야 할까요?"
+        ),
+        "pins": list(split.pins),
+        "target": split.target,
+        "target_position": PINS[split.target] + split.shift,
+        "pin_shift": split.shift,
+        "direction": split.direction,
+        "ball_diameter": ball.diameter,
+    }
+
+
+def stage_response(result: StageResult, stage: str) -> dict:
+    return {
+        "correct": result.correct,
+        "explanation": result.explanation,
+        "attempts_used": result.attempts_used,
+        "points": result.points,
+        "stage": stage,
+    }
+
+
+@app.post("/api/games")
+def start_game():
+    game_id = uuid4().hex
+    number = db.start_game(game_id)
+    game = BowlingGame.start()
+    sessions[game_id] = Session(game=game, number=number)
+    return {
+        "id": game_id,
+        "number": number,
+        "stage": "ball_size",
+        "problem": problem_data(game.problem),
+    }
+
+
+@app.post("/api/games/{game_id}/ball-size")
+def submit_ball_size(game_id: str, submission: Answer):
+    session = session_for(game_id)
+    problem = session.game.problem
+    try:
+        next_game, result = session.game.submit_ball_size_answer(submission.answer)
+    except WrongStageError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+
+    assert isinstance(problem, BallProblem)
+    db.save_attempt(
+        session.number, "ball_size", result.attempts_used, problem.code, submission.answer, result.correct
+    )
+    session.game = next_game
+    if not result.stage_complete:
+        return stage_response(result, "ball_size")
+
+    session.ball_points = result.points
+    data = stage_response(result, "split")
+    data["problem"] = problem_data(next_game.problem)
+    return data
+
+
+@app.post("/api/games/{game_id}/split")
+def submit_split(game_id: str, submission: Answer):
+    session = session_for(game_id)
+    problem = session.game.problem
+    try:
+        next_game, result = session.game.submit_split_answer(submission.answer)
+    except WrongStageError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+
+    assert isinstance(problem, SplitProblem)
+    outcome = throw_outcome(problem, submission.answer)
+
+    # 완료 판정이 나면 뒤이은 DB 호출이 실패하더라도 재시도로 같은 시도가
+    # 다시 기록되지 않도록, 그 어떤 저장도 하기 전에 세션부터 지운다.
+    if result.stage_complete:
+        del sessions[game_id]
+    else:
+        session.game = next_game
+
+    db.save_attempt(
+        session.number,
+        "split",
+        result.attempts_used,
+        problem.split.code,
+        submission.answer,
+        result.correct,
+        outcome,
+    )
+
+    data = stage_response(result, "split")
+    data["outcome"] = outcome
+    if not result.stage_complete:
+        return data
+
+    duration_ms = int((time.monotonic() - session.started_at) * 1000)
+    db.finish_game(session.number, session.ball_points, result.points, duration_ms)
+    rank, top = db.ranking(session.number)
+    data.update(
+        stage="finished",
+        answer=aim_point(problem),
+        ball_points=session.ball_points,
+        split_points=result.points,
+        score=session.ball_points + result.points,
+        duration_ms=duration_ms,
+        rank=rank,
+        top=top,
+    )
+    return data

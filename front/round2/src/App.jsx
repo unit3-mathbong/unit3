@@ -1,0 +1,145 @@
+import { useEffect, useRef, useState } from 'react';
+
+// This app is served as static files during local development, so no bundler
+// environment object is available in the browser.
+const API_URL = '/round2';
+function randomProblems() {
+  const triples = [[3,4,5],[5,12,13],[8,15,17],[7,24,25],[9,12,15],[6,8,10],[9,40,41],[12,16,20],[20,21,29],[12,35,37]];
+  for (let i = triples.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [triples[i], triples[j]] = [triples[j], triples[i]];
+  }
+  return triples.slice(0, 3).map(([a,b,answer], i) => {
+    if (Math.random() < .5) [a,b] = [b,a];
+    return {a,b,answer,level:['WARM-UP','CHALLENGE','ALL-STAR'][i],squareA:a*a,squareB:b*b,hint:`${a} × ${a} = ${a*a}, ${b} × ${b} = ${b*b}이에요.`};
+  });
+}
+
+const demoRankings = [{ nickname: '수학홈런왕', score: 3, completion_time_seconds: 42 }, { nickname: '야구천재', score: 3, completion_time_seconds: 58 }, { nickname: '피타고라스', score: 2, completion_time_seconds: 35 }];
+
+function formatDuration(totalSeconds) {
+  const seconds = Math.max(0, Number(totalSeconds) || 0);
+  return `${Math.floor(seconds / 60)}분 ${seconds % 60}초`;
+}
+
+function BallIcon() { return <span className="baseball" aria-hidden="true">●</span>; }
+
+function PixelPlayer({ role, color }) {
+  return <div className={`pixel-person ${color}`} aria-hidden="true">
+    <i className="cap" /><i className="head" /><i className="body" /><i className="arm arm-left" /><i className="arm arm-right" /><i className="leg leg-left" /><i className="leg leg-right" />
+    <span>{role}</span>
+  </div>;
+}
+
+const tutorialSteps = [
+  { title: '1. 가장 짧은 길을 찾아요', text: '내야수에서 포수까지 바로 던지는 대각선 길이가 오늘 찾을 답이에요.', visual: 'route' },
+  { title: '2. 가로와 세로를 제곱해요', text: '가로 x 가로, 세로 x 세로를 먼저 계산해요. 3²는 3 x 3이에요.', visual: 'square' },
+  { title: '3. 더한 값으로 송구 거리를 확인해요', text: '9와 16을 더하면 25예요. 이 문제의 대각선 송구 거리는 5 m예요.', visual: 'answer' },
+  { title: '4. 이제 직접 던져볼까요?', text: '지도에서 가로와 세로를 확인하고, 대각선 송구 거리를 입력하면 돼요.', visual: 'play' },
+];
+
+function TutorialVideo({ onFinish }) {
+  const [step, setStep] = useState(0);
+  const current = tutorialSteps[step];
+  const next = () => step === tutorialSteps.length - 1 ? onFinish() : setStep((value) => value + 1);
+  return <main className="page tutorial-page"><section className="tutorial-shell"><div className="video-top"><span><i /> 연습 문제 영상</span><button onClick={onFinish}>건너뛰기 <b>→</b></button></div><div className={`tutorial-screen ${current.visual}`}><div className="film-grain" />{current.visual === 'route' && <><div className="tutorial-characters"><PixelPlayer role="내야수" color="yellow" /><PixelPlayer role="포수" color="red" /></div><div className="tutorial-route route-a" /><div className="tutorial-route route-b" /><div className="tutorial-route route-c" /><div className="video-equation">대각선 = 가장 짧은 송구 길</div></>}{current.visual === 'square' && <div className="square-lesson"><div className="number-tile"><b>3</b><span>x 3</span><strong>9</strong></div><i>+</i><div className="number-tile"><b>4</b><span>x 4</span><strong>16</strong></div><p>같은 수를 한 번 더 곱해요</p></div>}{current.visual === 'answer' && <div className="answer-lesson"><div><b>9 + 16</b><span>= 25</span></div><i>→</i><div><b>대각선</b><span>= <strong>5 m</strong></span></div><p>대각선 송구 거리를 확인해요!</p></div>}{current.visual === 'play' && <div className="play-lesson"><div className="play-map"><i className="play-horizontal" /><i className="play-vertical" /><i className="play-diagonal" /><b>?</b></div><div className="play-input">송구 거리 <strong>?</strong> m</div><p>지도를 보고 답을 입력해요</p></div>}<span className="video-badge">SM COACH</span></div><div className="tutorial-copy"><span>{String(step + 1).padStart(2, '0')} / {String(tutorialSteps.length).padStart(2, '0')}</span><h2>{current.title}</h2><p>{current.text}</p></div><div className="tutorial-controls"><div className="timeline">{tutorialSteps.map((_, index) => <i key={index} className={index <= step ? 'active' : ''} />)}</div><button className="pixel-button primary" onClick={next}>{step === tutorialSteps.length - 1 ? '게임 시작하기' : '다음 설명'} <span>→</span></button></div></section></main>;
+}
+
+/* 문제마다 가로:세로 비율이 다르므로 지도도 그 비율대로 그린다. 직각 지점만 고정. */
+const CORNER = { x: 260, y: 286 };
+const fieldPositions = [
+  { corner: { x: 260, y: 286 }, start: { x: 129, y: 286 }, end: { x: 260, y: 124 } },
+  { corner: { x: 260, y: 318 }, start: { x: 72, y: 318 }, end: { x: 260, y: 124 } },
+  { corner: { x: 260, y: 350 }, start: { x: 110, y: 350 }, end: { x: 260, y: 124 } },
+];
+
+function triangleOf(problem) {
+  // Friend stays on the top base while each mission moves the other two triangle points.
+  return fieldPositions[(problem.a + problem.b) % fieldPositions.length];
+}
+/* SVG 좌표(520x400)를 지도 위 퍼센트 위치로 옮긴다. lift는 사람 그림의 발이 점에 닿도록 띄우는 값. */
+const pinStyle = ({ x, y }, lift) => ({ left: `calc(${(x / 520) * 100}% - 25px)`, top: `calc(${(y / 400) * 100}% - ${lift}px)` });
+
+function FieldMap({ problem, solved }) {
+  const { start, end, corner } = triangleOf(problem);
+  const diagonal = solved ? `${problem.answer} m` : '? m';
+  return <section className="field-map clean-field" aria-label="송구 거리를 찾는 야구장 지도">
+    <div className="map-topline"><span>FIELD MAP</span><b>송구 거리를 찾아보세요</b></div>
+    <div className="field-stage">
+      <svg className="route-map" viewBox="0 0 520 400" role="img" aria-label={`가로 ${problem.a} m, 세로 ${problem.b} m인 직각삼각형. 대각선 송구 거리는 ${solved ? `${problem.answer} m` : '아직 모릅니다'}.`}>
+        <path className="route-line route-horizontal" d={`M${start.x} ${start.y} H${corner.x}`} />
+        <path className="route-line route-vertical" d={`M${corner.x} ${corner.y} V${end.y}`} />
+        <path className={`route-line route-diagonal ${solved ? 'is-solved' : ''}`} d={`M${start.x} ${start.y} L${end.x} ${end.y}`} />
+        <path className="corner-mark" d={`M${corner.x - 22} ${corner.y} V${corner.y - 22} H${corner.x}`} />
+        <text className="route-label label-horizontal" x={(start.x + corner.x) / 2} y={corner.y + 36}>가로 {problem.a} m</text>
+        <text className="route-label label-vertical" x={corner.x + 18} y={(corner.y + end.y) / 2}>세로 {problem.b} m</text>
+        <text className="route-label label-diagonal" x={(start.x + end.x) / 2 - 60} y={(start.y + end.y) / 2 - 8}>{diagonal} 대각선 송구</text>
+      </svg>
+      <div className="player-pin player-you" style={pinStyle(start, 54)}><PixelPlayer role="내야수" color="yellow" /><b>나</b></div>
+      <div className="player-pin player-friend" style={pinStyle(end, 80)}><PixelPlayer role="포수" color="red" /><b>친구</b></div>
+    </div>
+    <div className="map-legend"><span><i className="blue" />가로 {problem.a} m</span><span><i className="green" />세로 {problem.b} m</span><span><i className="orange" />대각선 {diagonal}</span></div>
+  </section>;
+}
+
+function RankingBoard({ rankings, loading }) {
+  return <section className="ranking-board"><div className="ranking-heading"><span>★</span><div><small>SM BASEBALL CLUB</small><h3>명예의 전당</h3></div></div>
+    {loading ? <p className="ranking-message">랭킹을 불러오는 중...</p> : <ol>{rankings.map((player, index) => <li key={`${player.nickname}-${index}`}><b>{index + 1}</b><span>{player.nickname}</span><strong>{player.score}점 · {formatDuration(player.completion_time_seconds)}</strong></li>)}</ol>}
+    <p className="ranking-note">점수가 높을수록, 같은 점수면 풀이 시간이 짧을수록 높아요.</p>
+  </section>;
+}
+
+/* screen/onScreenChange를 받으면 바깥(사이드바)에서도 화면을 옮길 수 있고, 없으면 혼자서도 동작한다. */
+function App({ screen: controlledScreen, onScreenChange }) {
+  const [problems, setProblems] = useState(randomProblems);
+  const [localScreen, setLocalScreen] = useState('game'); const screen = controlledScreen ?? localScreen;
+  const [round, setRound] = useState(0); const [answer, setAnswer] = useState(''); const [success, setSuccess] = useState(null); const [score, setScore] = useState(0); const [showHint, setShowHint] = useState(false);
+  const [nickname, setNickname] = useState(''); const [rankings, setRankings] = useState(demoRankings); const [rankingLoading, setRankingLoading] = useState(false); const [saved, setSaved] = useState(false); const [saveMessage, setSaveMessage] = useState(''); const [completionTime, setCompletionTime] = useState(0);
+  const answerRef = useRef(null); const feedbackRef = useRef(null); const gameStartedAtRef = useRef(null);
+  const savedRecord = useRef(null);
+  const continueLock = useRef(false);
+  const [continuing, setContinuing] = useState(false);
+  const continueToBasketball = async () => {
+    if (continueLock.current) return;
+    continueLock.current = true;
+    setContinuing(true);
+    try {
+      if (!savedRecord.current) {
+        const response = await fetch(`${API_URL}/api/rankings`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nickname: nickname.trim() || '도전자', score, completion_time_seconds: completionTime }),
+        });
+        if (!response.ok) throw new Error();
+        savedRecord.current = (await response.json()).id;
+        setSaved(true);
+      }
+      window.parent.postMessage({ type: 'round-complete', round: 2, recordId: savedRecord.current, advance: true }, window.location.origin);
+    } catch { setSaveMessage('저장에 실패했어요. 농구 게임으로 버튼을 다시 눌러 주세요.'); }
+    finally { continueLock.current = false; setContinuing(false); }
+  };
+  const problem = problems[round];
+  const go = (next) => { setLocalScreen(next); onScreenChange?.(next); };
+  const check = () => { const correct = Number(answer) === problem.answer; setSuccess(correct); if (correct) setScore((value) => value + 1); };
+  const next = () => { if (round === problems.length - 1) { setCompletionTime(Math.max(0, Math.round((Date.now() - gameStartedAtRef.current) / 1000))); go('finish'); } else { setRound((value) => value + 1); setAnswer(''); setSuccess(null); setShowHint(false); } };
+  const loadRankings = async () => { setRankingLoading(true); try { const response = await fetch(`${API_URL}/api/rankings`); if (!response.ok) throw new Error(); const data = await response.json(); setRankings(data.length ? data : demoRankings); } catch { setRankings(demoRankings); } finally { setRankingLoading(false); } };
+  useEffect(() => { if (screen === 'ranking') loadRankings(); }, [screen]);
+  /* 게임 화면에 들어올 때마다 새 판을 시작한다. 사이드바로 바로 들어와도 마찬가지. */
+  useEffect(() => { if (screen !== 'game') return; setProblems(randomProblems()); savedRecord.current = null; gameStartedAtRef.current = Date.now(); setRound(0); setScore(0); setAnswer(''); setSuccess(null); setShowHint(false); setSaved(false); setSaveMessage(''); setCompletionTime(0); }, [screen]);
+  /* 새 문제가 나오면 입력창으로, 채점이 끝나면 풀이로 포커스를 옮긴다. */
+  useEffect(() => { if (screen === 'game' && success === null) answerRef.current?.focus(); }, [screen, round, success]);
+  useEffect(() => { if (success !== null) feedbackRef.current?.focus(); }, [success]);
+  const saveRanking = async () => { const cleanName = nickname.trim(); if (!cleanName) { setSaveMessage('이름 또는 별명을 적어 주세요!'); return; } setSaveMessage('저장 중...'); try { const response = await fetch(`${API_URL}/api/rankings`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nickname: cleanName, score, completion_time_seconds: completionTime }) }); if (!response.ok) throw new Error(); const record = await response.json(); savedRecord.current = record.id; window.parent.postMessage({ type: 'round-complete', round: 2, recordId: record.id }, window.location.origin); setSaved(true); setSaveMessage('명예의 전당에 기록했어요!'); await loadRankings(); } catch { setSaveMessage('저장에 실패했어요. 기록하기를 다시 눌러 주세요.'); } };
+
+  if (screen === 'intro') return <main className="page intro-page"><section className="hero-card"><div className="hero-badge"><BallIcon /> SPORTS MATH <BallIcon /></div><p className="hero-kicker">SM BASEBALL FIELD TRIP</p><h1><span>야구 편</span>대각선 송구 작전</h1><p className="hero-description">야구장 속 가장 빠른 길을 찾으며<br />피타고라스의 정리를 배워보자!</p><div className="hero-scene"><div className="hero-field" aria-hidden="true" /><div className="hero-bat" aria-hidden="true" /><div className="hero-baseball" aria-hidden="true" /></div><button className="pixel-button primary" onClick={() => go('lesson')}>작전 회의 시작하기 <span>→</span></button><p className="hero-footnote">초등 고학년부터 중학생까지 · 약 5분</p></section></main>;
+
+  if (screen === 'lesson') return <main className="page lesson-page"><section className="lesson-card"><div className="lesson-ribbon">COACH'S BOARD</div><p className="eyebrow">오늘 배울 수학 개념</p><h2>피타고라스의 정리,<br /><em>가장 짧은 길을 찾는 방법!</em></h2><p className="lesson-lead">가로와 세로가 <b>직각(90°)</b>으로 만날 때,<br />두 끝을 바로 잇는 대각선이 가장 짧은 길이에요.</p><div className="lesson-demo"><div className="mini-field"><span className="mini-h">가로 3 m</span><span className="mini-v">세로 4 m</span><strong>송구<br />5 m</strong></div><div className="lesson-math"><p><b>①</b> 3² + 4² = 9 + 16</p><p><b>②</b> 9 + 16 = 25</p><p><b>③</b> 대각선 송구 거리 = <strong>5 m</strong></p></div></div><div className="term-box"><b>잠깐! ²는 무슨 뜻?</b><span>"제곱"이라고 읽어요. 같은 수를 한 번 더 곱하는 뜻이에요. <i>3² = 3 x 3</i></span></div><button className="pixel-button primary" onClick={() => go('tutorial')}>예시로 더 자세히 알아보기 <span>→</span></button></section></main>;
+
+  if (screen === 'tutorial') return <TutorialVideo onFinish={() => go('game')} />;
+
+  if (screen === 'ranking') return <main className="page ranking-page"><section className="ranking-shell"><RankingBoard rankings={rankings} loading={rankingLoading} /><button className="pixel-button primary" onClick={() => go('game')}>기록에 도전하기 <span>→</span></button></section></main>;
+
+  if (screen === 'finish') return <main className="page finish-page"><section className="result-card"><p className="eyebrow">ROUND 02 COMPLETE</p><h2>야구 라운드 완료!</h2><p>{score} / 3점 · {formatDuration(completionTime)}</p><p>다음은 체육관에서 농구에 도전해요.</p><button className="pixel-button primary" disabled={continuing} onClick={continueToBasketball}>{continuing ? '기록 저장 중...' : '3라운드 농구로 →'}</button><p role="status">{saveMessage}</p></section></main>;
+
+  return <main className="page game-page"><header className="game-header"><div className="logo"><BallIcon /> SM <b>BASEBALL</b></div><div className="mission-status"><div className="mission-count"><span>MISSION</span>{round + 1} <i>/ {problems.length}</i></div><div className="mission-progress" role="progressbar" aria-valuemin={1} aria-valuemax={problems.length} aria-valuenow={round + 1} aria-label={`전체 ${problems.length}문제 중 ${round + 1}번째`}>{problems.map((_, index) => <b key={index} className={index < round || (index === round && success !== null) ? 'done' : index === round ? 'now' : ''} />)}</div></div><div className="points">★ <b>{score}</b>점</div></header><div className="concept-banner"><div className="concept-icon">△</div><div><small>오늘의 핵심 개념</small><b>피타고라스의 정리</b><span>직각삼각형에서 대각선 길이를 찾는 방법</span></div><div className="concept-formula">가로² + 세로² = 대각선²</div></div><section className="game-layout"><FieldMap problem={problem} solved={success !== null} /><aside className="mission-card"><div className="card-tab">THROW MISSION</div><span className="level">{problem.level}</span><h2>공은 <em>몇 m</em>를<br />날아갈까요?</h2><p className="mission-copy">가로와 세로를 각각 제곱해서 더한 뒤,<br />대각선 송구 거리를 찾아보세요.</p><div className="number-flow"><div><small>가로</small><b>{problem.a}²</b><span>= {problem.squareA}</span></div><i>+</i><div><small>세로</small><b>{problem.b}²</b><span>= {problem.squareB}</span></div><i>=</i><div className="unknown"><small>대각선</small><b>c²</b><span>?</span></div></div>{success === null ? <><button className="hint-button" aria-expanded={showHint} onClick={() => setShowHint((value) => !value)}>💡 {showHint ? '힌트 접기' : '계산 힌트 보기'}</button>{showHint && <div className="hint-box">{problem.hint}<br />두 값을 더한 뒤, 어떤 수를 제곱하면 그 값이 되는지 찾아보세요.</div>}<label htmlFor="answer">내가 찾은 송구 거리</label><div className="answer-row"><input id="answer" ref={answerRef} value={answer} onChange={(event) => setAnswer(event.target.value.replace(/[^0-9]/g, ''))} onKeyDown={(event) => event.key === 'Enter' && answer && check()} inputMode="numeric" autoComplete="off" placeholder="?" /><span>m</span></div><button className="pixel-button primary throw-button" disabled={!answer} onClick={check}>공 던지기 <span>→</span></button></> : <div className={`feedback ${success ? 'correct' : 'incorrect'}`} ref={feedbackRef} tabIndex={-1} role="status" aria-live="polite" onKeyDown={(event) => { if (event.key === 'Enter' && !event.repeat) next(); }}><h3>{success ? '성공! 공이 딱 도착했어요!' : '괜찮아요, 풀이를 같이 볼까요?'}</h3>{!success && <p className="given-answer">내가 쓴 답 <b>{answer} m</b></p>}<div className="solution-steps"><p><b>1</b>{problem.a}² + {problem.b}² = {problem.squareA} + {problem.squareB}</p><p><b>2</b>{problem.squareA} + {problem.squareB} = {problem.answer ** 2}</p><p><b>3</b>대각선 송구 거리 = <strong>{problem.answer} m</strong></p></div><p className="explain">대각선으로 던진 공의 거리는 <b>{problem.answer} m</b>예요!</p><button className="pixel-button primary throw-button" onClick={next}>{round === 2 ? '결과 확인하기' : '다음 미션'} <span>→</span></button></div>}</aside></section></main>;
+}
+export default App;
