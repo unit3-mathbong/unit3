@@ -39,10 +39,11 @@ export function LaneView({
           data-testid={`pin-${pin}`}
           src={fallen.includes(pin) ? "/sprites/pin-down.png" : "/sprites/pin.png"}
           alt={`${pin}번 핀`}
-          className="pixel absolute h-10 w-auto -translate-x-1/2"
-          style={{ left: `${cmToPct(PIN_POSITIONS[pin] + pinShift)}%`, top: `${PIN_ROW_PCT[pin]}%` }}
+          className={`pixel absolute h-10 w-auto -translate-x-1/2 ${fallen.includes(pin) ? `pin-flying-${direction}` : ""}`}
+          style={{ left: `${cmToPct(PIN_POSITIONS[pin] + pinShift)}%`, top: `${PIN_ROW_PCT[pin]}%`, animationDelay: `${pin === target ? 0 : 130 + pins.indexOf(pin) * 100}ms` }}
         />
       ))}
+      {fallen.length > 0 && <span className="pin-impact" role="status">{fallen.length === pins.length ? "SPARE!" : "HIT!"}</span>}
 
       <span
         data-testid="direction-arrow"

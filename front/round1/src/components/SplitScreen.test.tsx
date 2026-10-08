@@ -129,6 +129,7 @@ describe("SplitScreen", () => {
   });
 
   it("tells the parent once the final throw has been shown", () => {
+    vi.useFakeTimers();
     const onThrowShown = vi.fn();
     render(
       <SplitScreen
@@ -144,6 +145,8 @@ describe("SplitScreen", () => {
 
     fireEvent.transitionEnd(screen.getByAltText("볼링공"));
 
+    expect(onThrowShown).not.toHaveBeenCalled();
+    act(() => { vi.advanceTimersByTime(1000); });
     expect(onThrowShown).toHaveBeenCalled();
   });
 
@@ -183,10 +186,12 @@ describe("SplitScreen", () => {
     fireEvent.transitionEnd(ball); // 다시 두 번 와도 onThrowShown은 한 번만 불린다
 
     expect(screen.getByText("정답은 34.5cm였어요.")).toBeInTheDocument();
+    act(() => { vi.advanceTimersByTime(1000); });
     expect(onThrowShown).toHaveBeenCalledTimes(1);
   });
 
   it("is idempotent when the arrival handler fires more than once for a correct final throw", () => {
+    vi.useFakeTimers();
     const onThrowShown = vi.fn();
     render(
       <SplitScreen
@@ -204,6 +209,7 @@ describe("SplitScreen", () => {
     fireEvent.transitionEnd(ball); // left
     fireEvent.transitionEnd(ball); // top
 
+    act(() => { vi.advanceTimersByTime(1000); });
     expect(onThrowShown).toHaveBeenCalledTimes(1);
   });
 
@@ -243,6 +249,7 @@ describe("SplitScreen", () => {
       vi.advanceTimersByTime(ARRIVAL_FALLBACK_MS);
     });
 
+    act(() => { vi.advanceTimersByTime(1000); });
     expect(onThrowShown).toHaveBeenCalledTimes(1);
   });
 
