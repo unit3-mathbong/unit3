@@ -51,15 +51,31 @@ function draw(ctx, { level, a, b, valid, ball, history, success, grid }) {
   }
   for (const box of level.obstacles) {
     const top = Math.max(17, Y(box.top)), bottom = Y(box.bottom);
-    rect(X(box.x), top, box.width * scale, bottom - top, '#164d7f');
-    rect(X(box.x) + 3, top + 3, box.width * scale - 6, bottom - top - 6, '#24689a');
-    for (let y = top + 12; y < bottom - 5; y += 24) line(X(box.x) + 5, y, X(box.x + box.width) - 5, y, '#86bfdb', 3);
+    const left = X(box.x), width = box.width * scale;
+    // A light halo separates obstacles from the gym's dark structural columns.
+    rect(left - 4, top - 4, width + 8, bottom - top + 8, '#fffbea');
+    rect(left, top, width, bottom - top, '#193d57');
+    rect(left + 3, top + 3, width - 6, bottom - top - 6, '#f5b731');
+    ctx.save();
+    ctx.beginPath(); ctx.rect(left + 3, top + 3, width - 6, bottom - top - 6); ctx.clip();
+    for (let y = top - width; y < bottom + width; y += 28) {
+      line(left, y, left + width, y + width, '#493b25', 9);
+    }
+    ctx.restore();
     if (box.bottom > 0) {
       rect(X(box.x), bottom - 8, box.width * scale, 8, '#ffd15c');
       for (let x = X(box.x) + 4; x < X(box.x + box.width) - 5; x += 14) line(x, bottom - 7, x + 5, bottom - 1, '#193d57', 3);
       rect(X(box.x) - 4, bottom + 4, 124, 23, '#193d57');
       text(`CEILING y=${box.bottom}`, X(box.x) + 2, bottom + 20, '#fffbea', 12);
-    } else text('BLOCK', X(box.x) - 9, top - 9, '#153f64', 10);
+    } else {
+      rect(left, top, width, 6, '#ffed91');
+      const label = `WALL y=${box.top}`;
+      const labelWidth = 142, labelX = left + width / 2 - labelWidth / 2;
+      rect(labelX - 2, top - 37, labelWidth + 4, 30, '#fffbea');
+      rect(labelX, top - 35, labelWidth, 26, '#193d57');
+      text(label, labelX + 8, top - 16, '#fffbea', 16);
+      line(left + width / 2, top - 9, left + width / 2, top, '#193d57', 3);
+    }
   }
   const trajectory = (shot, color, dashed = false) => {
     ctx.save(); ctx.beginPath(); ctx.rect(0, 12, 960, 421); ctx.clip();

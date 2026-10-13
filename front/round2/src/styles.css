@@ -29,7 +29,8 @@
 .mission-progress b.now{background:var(--orange)}
 
 /* 틀렸을 때 내가 쓴 답을 같이 보여 줘야 어디서 어긋났는지 알 수 있다. */
-.given-answer{margin:4px 0 10px;font-size:16px;color:#7c5a52}
+.game-layout>*{min-width:0}
+.given-answer{margin:4px 0 10px;font-size:16px;color:#7c5a52;overflow-wrap:anywhere}
 .given-answer b{background:#ffe1da;border:2px solid var(--red);padding:2px 7px;color:var(--red)}
 
 .retry-button{width:100%;margin-bottom:10px}
