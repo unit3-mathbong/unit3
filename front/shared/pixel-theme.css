@@ -1,6 +1,6 @@
 @font-face{font-family:SchoolPixel;src:url('/pixel.woff2') format('woff2');font-display:swap}
 :root{--school-blue:#29b0ff;--school-green:#54cc52;--school-ink:#193d57;--school-paper:#fffbea;--school-shadow:#236b8b;--blue:#0874af;--deep:#193d57;--green:#247a38;--paper:#fffbea;--ink:#193d57;--leaf:#54cc52;--sky:#29b0ff;--mint:#e2f8d5;--orange:#a84b19;--red:#ad3833;--muted:#456272;--line:#a4ccba;--shadow:#236b8b}
-html body{margin:0;color:var(--school-ink);font-family:SchoolPixel,monospace;background-color:var(--school-blue);background-image:linear-gradient(0deg,#54cc52 0 12%,transparent 12%),url('/school.svg');background-size:100% 100%,cover;background-position:center;background-attachment:fixed}
+html body{margin:0;color:var(--school-ink);font-family:SchoolPixel,monospace;background-color:var(--school-blue);background-image:linear-gradient(0deg,#54cc52 0 12%,transparent 12%),url('/school-bg.png');background-size:100% 100%,cover;background-position:center;background-attachment:fixed}
 body button,body input,body select,body h1,body h2,body h3,body p,body span,body strong,body b,body small,body label,body output,body div{font-family:SchoolPixel,monospace}
 body button{border-radius:0!important;border:3px solid var(--school-ink);box-shadow:3px 3px 0 var(--school-ink);transition:transform 100ms steps(2),box-shadow 100ms steps(2)}
 body button:hover:not(:disabled){transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--school-ink)}
@@ -16,9 +16,9 @@ body .hero-badge,body .card-tab,body .lesson-ribbon{background:#193d57;color:#ff
 body .game-header,body .concept-banner,body .number-flow,body .term-box,body .score-chips>*{border-radius:0;border-color:var(--school-ink)}
 body .game-header{background:#fffbea;box-shadow:4px 4px 0 #236b8b}
 body .concept-banner{background:#e2f8d5}
-body .hero-scene{background:#29b0ff url('/school.svg') center 42%/cover!important;border:4px solid #193d57!important;image-rendering:pixelated}
+body .hero-scene{background:#29b0ff url('/round2-bg.png') center/cover!important;border:4px solid #193d57!important;image-rendering:pixelated}
 body .hero-scene:before{display:none!important}
-body .clean-field{background:#54cc52 url('/school.svg') center top/100% auto no-repeat!important;border:4px solid #193d57!important;box-shadow:6px 6px 0 #236b8b}
+body .clean-field{background:#54cc52 url('/school-bg.png') center top/100% auto no-repeat!important;border:4px solid #193d57!important;box-shadow:6px 6px 0 #236b8b}
 body .clean-field:before{content:'SCHOOL FIELD · 02';position:absolute;top:92px;left:16px;padding:8px;background:#fffbea;border:2px solid #193d57;color:#193d57;font-size:11px;z-index:2;transform:none;width:auto;height:auto;border-radius:0}
 body .clean-field:after{background:repeating-linear-gradient(0deg,transparent 0 31px,#ffffff14 32px),repeating-linear-gradient(90deg,transparent 0 31px,#ffffff14 32px);pointer-events:none}
 body .map-topline{background:#fffbea;border-color:#193d57}
@@ -41,10 +41,10 @@ body .game-dialog{border:4px solid #193d57;border-radius:0;box-shadow:8px 8px 0 
 body .game-dialog::backdrop{background:#193d5799;backdrop-filter:none}
 body .dialog-close{background:#54cc52;color:#193d57}
 body .text-slate-300{color:#456272}body .text-amber-300{color:#89510e}
-body:has(.bowling-stage){background-image:url('/hallway.svg');background-size:cover}
+body:has(.bowling-stage){background-image:url('/school-aisle.png');background-size:cover}
 .bowling-stage{max-width:1000px;margin:28px auto;padding:24px;background:#fffbeaf5;border:4px solid #193d57;box-shadow:8px 8px 0 #236b8b;min-height:calc(100dvh - 64px)}
 .bowling-stage>div{min-height:0}
-.bowling-stage>div:has(>h1){min-height:65dvh;justify-content:center;background:url('/hallway.svg') center/cover}
+.bowling-stage>div:has(>h1){min-height:65dvh;justify-content:center;background:url('/school-aisle.png') center/cover}
 .bowling-stage h1{background:#fffbea;border:4px solid #193d57;padding:16px 24px;box-shadow:4px 4px 0 #54cc52}
 .bowling-stage .bg-cover{border:4px solid #193d57}
 .bowling-stage .bg-cover>p{background:#fffbeaf5;padding:12px;border:2px solid #193d57;line-height:1.8}
@@ -80,3 +80,21 @@ body .court-wrap canvas{image-rendering:auto}
 .bowling-guide{max-width:650px;background:#fffbea;border:3px solid #193d57;padding:20px;line-height:1.9}
 .bowling-guide h2{font-size:20px}.bowling-guide p{margin:14px 0}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+
+/* Keep the photograph and every field coordinate in the same responsive plane. */
+body:has(.game-page),body:has(.intro-page),body:has(.lesson-page),body:has(.tutorial-page),body:has(.finish-page){background:#528655 url('/round2-bg.png') center/cover fixed}
+body .page{background:transparent}
+body .hero-scene{background:url('/round2-bg.png') center/cover!important}
+body .hero-scene>div{display:none}
+body .clean-field{padding:0!important;min-height:0!important;background:#fffbea!important;align-self:start}
+body .clean-field:before,body .clean-field:after,body .clean-field .field-stage:before,body .clean-field .field-stage:after{display:none!important}
+body .clean-field .field-stage{position:relative;left:auto;bottom:auto;width:100%;max-width:none;aspect-ratio:1200/896;transform:none;background:url('/round2-bg.png') center/100% 100% no-repeat;container-type:inline-size}
+body .clean-field .map-topline{border:0;border-bottom:3px solid #193d57;gap:12px;font-size:14px}
+body .clean-field .map-legend{position:relative;bottom:auto!important;left:auto!important;right:auto!important;transform:none;max-width:none;width:100%;border:0;border-top:3px solid #193d57;font-size:12px}
+body .clean-field .player-pin{width:50px;height:79px;transform-origin:50% 100%;zoom:1}
+body .clean-field .player-pin>b{position:absolute;top:-25px;left:50%;transform:translateX(-50%);margin:0;padding:2px 5px;background:#fffbea;color:#193d57;text-shadow:none;white-space:nowrap}
+body .clean-field .route-label{font-size:12px!important;stroke-width:4px}
+body .clean-field .label-diagonal{text-anchor:start}
+body .clean-field .label-vertical{text-anchor:middle}
+body .clean-field .route-line{stroke-width:2;opacity:.8}
+@media(max-width:600px){body .clean-field .pixel-person{transform:scale(.7);transform-origin:bottom center}body .clean-field .player-pin>b{top:0;font-size:12px}body .clean-field .map-topline{font-size:12px;flex-wrap:wrap}}

@@ -45,22 +45,20 @@ function TutorialVideo({ onFinish }) {
   return <main className="page tutorial-page"><section className="tutorial-shell"><div className="video-top"><span><i /> 연습 문제 영상</span><button onClick={onFinish}>건너뛰기 <b>→</b></button></div><div className={`tutorial-screen ${current.visual}`}><div className="film-grain" />{current.visual === 'route' && <><div className="tutorial-characters"><PixelPlayer role="내야수" color="yellow" /><PixelPlayer role="포수" color="red" /></div><div className="tutorial-route route-a" /><div className="tutorial-route route-b" /><div className="tutorial-route route-c" /><div className="video-equation">대각선 = 가장 짧은 송구 길</div></>}{current.visual === 'square' && <div className="square-lesson"><div className="number-tile"><b>3</b><span>x 3</span><strong>9</strong></div><i>+</i><div className="number-tile"><b>4</b><span>x 4</span><strong>16</strong></div><p>같은 수를 한 번 더 곱해요</p></div>}{current.visual === 'answer' && <div className="answer-lesson"><div><b>9 + 16</b><span>= 25</span></div><i>→</i><div><b>대각선</b><span>= <strong>5 m</strong></span></div><p>대각선 송구 거리를 확인해요!</p></div>}{current.visual === 'play' && <div className="play-lesson"><div className="play-map"><i className="play-horizontal" /><i className="play-vertical" /><i className="play-diagonal" /><b>?</b></div><div className="play-input">송구 거리 <strong>?</strong> m</div><p>지도를 보고 답을 입력해요</p></div>}<span className="video-badge">SM COACH</span></div><div className="tutorial-copy"><span>{String(step + 1).padStart(2, '0')} / {String(tutorialSteps.length).padStart(2, '0')}</span><h2>{current.title}</h2><p>{current.text}</p></div><div className="tutorial-controls"><div className="timeline">{tutorialSteps.map((_, index) => <i key={index} className={index <= step ? 'active' : ''} />)}</div><button className="pixel-button primary" onClick={next}>{step === tutorialSteps.length - 1 ? '게임 시작하기' : '다음 설명'} <span>→</span></button></div></section></main>;
 }
 
-/* 문제마다 가로:세로 비율이 다르므로 지도도 그 비율대로 그린다. 직각 지점만 고정. */
-const CORNER = { x: 260, y: 286 };
-const fieldPositions = [
-  { corner: { x: 260, y: 286 }, start: { x: 129, y: 286 }, end: { x: 260, y: 124 } },
-  { corner: { x: 260, y: 318 }, start: { x: 72, y: 318 }, end: { x: 260, y: 124 } },
-  { corner: { x: 260, y: 350 }, start: { x: 110, y: 350 }, end: { x: 260, y: 124 } },
-];
+// Coordinates share the background's 1200:896 aspect ratio (520:388.27).
+const FIELD_HEIGHT = 520 * 896 / 1200;
+const FIELD = {
+  start: { x: 197, y: 364 },
+  end: { x: 34, y: 168 },
+  corner: { x: 407, y: 147 },
+};
+const depthScale = (y) => .55 + .55 * Math.max(0, Math.min(1, (y - 145) / 220));
+const pinStyle = ({ x, y }) => ({
+  left: `${x / 520 * 100}%`, top: `${y / FIELD_HEIGHT * 100}%`,
+  transform: `translate(-50%, -100%) scale(${depthScale(y)})`,
+});
 
-function triangleOf(problem) {
-  // Friend stays on the top base while each mission moves the other two triangle points.
-  return fieldPositions[(problem.a + problem.b) % fieldPositions.length];
-}
-/* SVG 좌표(520x400)를 지도 위 퍼센트 위치로 옮긴다. lift는 사람 그림의 발이 점에 닿도록 띄우는 값. */
-const pinStyle = ({ x, y }, lift) => ({ left: `calc(${(x / 520) * 100}% - 25px)`, top: `calc(${(y / 400) * 100}% - ${lift}px)` });
-
-function ThrowAnimation({ start, landing, end }) {
+function ThrowAnimation({ start, landing, end, isOut }) {
   const [progress, setProgress] = useState(0);
   useEffect(() => {
     let frame;
@@ -76,10 +74,12 @@ function ThrowAnimation({ start, landing, end }) {
   }, []);
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const t = reduced ? 1 : Math.min(progress / .88, 1);
-  const point = (p) => ({ x: start.x + (landing.x - start.x) * p, y: start.y + (landing.y - start.y) * p - 90 * Math.sin(Math.PI * p) });
+  const point = (p) => ({ x: start.x + (landing.x - start.x) * p, y: start.y + (landing.y - start.y) * p - 20 * depthScale(start.y + (landing.y - start.y) * p) - 55 * Math.sin(Math.PI * p) });
   const ball = point(t);
-  const scale = 1 + .6 * Math.sin(Math.PI * t);
-  return <svg className="throw-layer" viewBox="0 0 520 400" aria-hidden="true">
+  const scale = depthScale(start.y + (landing.y - start.y) * t) * .65;
+  // A safe runner reaches the base before the ball; an out runner stops short.
+  const runnerProgress = reduced ? (isOut ? .88 : 1) : isOut ? Math.min(progress, .88) : Math.min(progress / .62, 1);
+  return <svg className="throw-layer" viewBox={`0 0 520 ${FIELD_HEIGHT}`} aria-hidden="true">
     <ellipse cx={ball.x} cy={start.y + (landing.y - start.y) * t + 8} rx={13 * scale} ry="5" fill="#193d57" opacity=".22" />
     {t < 1 && [3, 2, 1].map((n) => { const p = point(Math.max(0, t - n * .045)); return <circle key={n} cx={p.x} cy={p.y} r={12 - n * 2} fill="#fffbea" opacity={.4 - n * .08} />; })}
     <g className="flying-baseball" transform={`translate(${ball.x} ${ball.y}) scale(${scale}) rotate(${t * 1080})`}>
@@ -87,35 +87,38 @@ function ThrowAnimation({ start, landing, end }) {
       <path d="M-6 -11 Q5 0 -6 11 M6 -11 Q-5 0 6 11" fill="none" stroke="#d54c40" strokeWidth="2.5" strokeDasharray="3 2" />
       <circle cx="-4" cy="-5" r="3" fill="#fff" />
     </g>
-    {t === 1 && <circle className="catch-ring" cx={landing.x} cy={landing.y} r="22" fill="none" stroke="#fffbea" strokeWidth="4" />}
-    <g transform={`translate(${440 + (end.x + 24 - 440) * (reduced ? 1 : progress)} ${320 + (end.y + 14 - 320) * (reduced ? 1 : progress)})`}>
+    {t === 1 && <circle className="catch-ring" cx={landing.x} cy={landing.y - 20 * depthScale(landing.y)} r="14" fill="none" stroke="#fffbea" strokeWidth="4" />}
+    <g className={`base-runner ${isOut ? 'runner-out' : 'runner-safe'}`} transform={`translate(${FIELD.corner.x + (end.x + 10 - FIELD.corner.x) * runnerProgress} ${FIELD.corner.y + (end.y - FIELD.corner.y) * runnerProgress}) scale(${depthScale(end.y)}) translate(0 -24)`}>
       <circle cy="-12" r="7" fill="#f3be8d" stroke="#193d57" strokeWidth="2" />
-      <path d={`M0 -4 L0 12 M-10 2 L0 0 L10 ${Math.sin(progress * 50) * 7} M0 12 L-8 ${22 + Math.sin(progress * 50) * 5} M0 12 L8 ${22 - Math.sin(progress * 50) * 5}`} fill="none" stroke="#193d57" strokeWidth="5" />
+      <path d={`M0 -4 L0 12 M-10 ${runnerProgress === 1 ? -12 : 2} L0 0 L10 ${runnerProgress === 1 ? -12 : Math.sin(runnerProgress * 50) * 7} M0 12 L-8 ${22 + Math.sin(runnerProgress * 50) * 5} M0 12 L8 ${22 - Math.sin(runnerProgress * 50) * 5}`} fill="none" stroke="#193d57" strokeWidth="5" />
       <path d="M0 -3 V10" stroke="#ef8d38" strokeWidth="8" />
     </g>
   </svg>;
 }
 
 function FieldMap({ problem, solved, flight, success }) {
-  const { start, end, corner } = triangleOf(problem);
+  const { start, end, corner } = FIELD;
   const ratio = flight ? Math.min(1.35, flight.distance / problem.answer) : 0;
   const landing = { x: start.x + (end.x - start.x) * ratio, y: start.y + (end.y - start.y) * ratio };
   const diagonal = solved ? `${problem.answer} m` : '? m';
   return <section className="field-map clean-field" aria-label="송구 거리를 찾는 야구장 지도">
     <div className="map-topline"><span>LIVE FIELD</span><b>{flight && !solved ? '송구 중! 포수에게 닿을까요?' : solved ? success ? 'OUT! 정확한 송구로 수비 성공!' : 'SAFE! 다음 수비를 준비해요' : '주자가 달려오기 전, 송구 작전을 세워요'}</b></div>
     <div className={`field-stage ${flight && !solved ? 'is-throwing' : ''}`}>
-      <svg className="route-map" viewBox="0 0 520 400" role="img" aria-label={`가로 ${problem.a} m, 세로 ${problem.b} m인 직각삼각형. 대각선 송구 거리는 ${solved ? `${problem.answer} m` : '아직 모릅니다'}.`}>
-        <path className="route-line route-horizontal" d={`M${start.x} ${start.y} H${corner.x}`} />
-        <path className="route-line route-vertical" d={`M${corner.x} ${corner.y} V${end.y}`} />
+      <svg className="route-map" viewBox={`0 0 520 ${FIELD_HEIGHT}`} role="img" aria-label={`가로 ${problem.a} m, 세로 ${problem.b} m인 직각삼각형. 대각선 송구 거리는 ${solved ? `${problem.answer} m` : '아직 모릅니다'}.`}>
+        <path className="route-line route-horizontal" d={`M${start.x} ${start.y} L${corner.x} ${corner.y}`} />
+        <path className="route-line route-vertical" d={`M${corner.x} ${corner.y} L${end.x} ${end.y}`} />
         <path className={`route-line route-diagonal ${solved ? 'is-solved' : ''}`} d={`M${start.x} ${start.y} L${end.x} ${end.y}`} />
-        <path className="corner-mark" d={`M${corner.x - 22} ${corner.y} V${corner.y - 22} H${corner.x}`} />
-        <text className="route-label label-horizontal" x={(start.x + corner.x) / 2} y={corner.y + 36}>가로 {problem.a} m</text>
-        <text className="route-label label-vertical" x={corner.x + 18} y={(corner.y + end.y) / 2}>세로 {problem.b} m</text>
-        <text className="route-label label-diagonal" x={(start.x + end.x) / 2 - 60} y={(start.y + end.y) / 2 - 8}>{diagonal} 대각선 송구</text>
+        <text className="route-label label-horizontal" x={(start.x + corner.x) / 2} y={(start.y + corner.y) / 2 + 16}>가로 {problem.a} m</text>
+        <text className="route-label label-vertical" x={(corner.x + end.x) / 2} y={(corner.y + end.y) / 2 - 12}>세로 {problem.b} m</text>
+        <text className="route-label label-diagonal" x={(start.x + end.x) / 2 + 12} y={(start.y + end.y) / 2 - 8}>{diagonal} 대각선 송구</text>
       </svg>
-      {flight && <ThrowAnimation key={flight.id} start={start} landing={landing} end={end} />}
-      <div className="player-pin player-you" style={pinStyle(start, 54)}><PixelPlayer role="내야수" color="yellow" /><b>나</b></div>
-      <div className={`player-pin player-friend ${solved && success ? 'catch-celebrate' : ''}`} style={pinStyle(end, 80)}><PixelPlayer role="포수" color="red" /><b>친구</b></div>
+      {!flight && <svg className="throw-layer" viewBox={`0 0 520 ${FIELD_HEIGHT}`} aria-hidden="true">
+        <circle cx={start.x + 13} cy={start.y - 26} r="6" fill="#fffbea" stroke="#193d57" strokeWidth="2" />
+        <g transform={`translate(${corner.x} ${corner.y}) scale(.6)`}><circle cy="-35" r="8" fill="#f3be8d" /><path d="M0 -26 V-10 M-10 -20 H10 M0 -10 L-8 0 M0 -10 L8 0" stroke="#193d57" strokeWidth="6" /><text y="20" textAnchor="middle" fontSize="18" fill="#193d57">주자</text></g>
+      </svg>}
+      {flight && <ThrowAnimation key={flight.id} start={start} landing={landing} end={end} isOut={flight.distance === problem.answer} />}
+      <div className="player-pin player-you" style={pinStyle(start)}><PixelPlayer role="내야수" color="yellow" /><b>나</b></div>
+      <div className={`player-pin player-friend ${solved && success ? 'catch-celebrate' : ''}`} style={pinStyle(end)}><PixelPlayer role="포수" color="red" /><b>친구</b></div>
       {solved && <div className={`field-verdict ${success ? 'out' : 'safe'}`}>{success ? 'OUT!' : 'SAFE!'}</div>}
     </div>
     <div className="map-legend"><span><i className="blue" />가로 {problem.a} m</span><span><i className="green" />세로 {problem.b} m</span><span><i className="orange" />대각선 {diagonal}</span></div>

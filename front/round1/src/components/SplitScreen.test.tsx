@@ -82,7 +82,7 @@ describe("SplitScreen", () => {
       />
     );
 
-    fireEvent.transitionEnd(screen.getByAltText("볼링공"));
+    fireEvent.transitionEnd(screen.getByAltText("볼링공"), { propertyName: "top" });
 
     expect(screen.getByTestId("pin-5")).toHaveAttribute("src", "/sprites/pin-down.png");
     expect(screen.getByTestId("pin-10")).toHaveAttribute("src", "/sprites/pin-down.png");
@@ -102,7 +102,7 @@ describe("SplitScreen", () => {
       />
     );
 
-    fireEvent.transitionEnd(screen.getByAltText("볼링공"));
+    fireEvent.transitionEnd(screen.getByAltText("볼링공"), { propertyName: "top" });
 
     expect(screen.getByTestId("pin-5")).toHaveAttribute("src", "/sprites/pin-down.png");
     expect(screen.getByTestId("pin-10")).toHaveAttribute("src", "/sprites/pin.png");
@@ -122,7 +122,7 @@ describe("SplitScreen", () => {
       />
     );
 
-    fireEvent.transitionEnd(screen.getByAltText("볼링공"));
+    fireEvent.transitionEnd(screen.getByAltText("볼링공"), { propertyName: "top" });
 
     expect(screen.getByTestId("pin-5")).toHaveAttribute("src", "/sprites/pin.png");
     expect(screen.getByText("공이 레인 밖으로 빠졌어요.")).toBeInTheDocument();
@@ -143,7 +143,7 @@ describe("SplitScreen", () => {
       />
     );
 
-    fireEvent.transitionEnd(screen.getByAltText("볼링공"));
+    fireEvent.transitionEnd(screen.getByAltText("볼링공"), { propertyName: "top" });
 
     expect(onThrowShown).not.toHaveBeenCalled();
     act(() => { vi.advanceTimersByTime(1000); });
@@ -167,8 +167,8 @@ describe("SplitScreen", () => {
 
     const ball = screen.getByAltText("볼링공");
     // transitionend가 속성마다(left, top) 두 번 오더라도 결과는 한 번만 반영된다 (멱등)
-    fireEvent.transitionEnd(ball);
-    fireEvent.transitionEnd(ball);
+    fireEvent.transitionEnd(ball, { propertyName: "top" });
+    fireEvent.transitionEnd(ball, { propertyName: "top" });
 
     // 마지막 시도가 틀렸어도 정답으로 바로 점프하지 않고, 이번 오답 문구와 오답 위치를 먼저 보여준다
     expect(screen.getByText("핀을 못 맞히고 지나갔어요.")).toBeInTheDocument();
@@ -182,8 +182,8 @@ describe("SplitScreen", () => {
     });
     expect(ball).toHaveStyle({ left: `${cmToPct(34.5)}%` });
 
-    fireEvent.transitionEnd(ball);
-    fireEvent.transitionEnd(ball); // 다시 두 번 와도 onThrowShown은 한 번만 불린다
+    fireEvent.transitionEnd(ball, { propertyName: "top" });
+    fireEvent.transitionEnd(ball, { propertyName: "top" }); // 다시 두 번 와도 onThrowShown은 한 번만 불린다
 
     expect(screen.getByText("정답은 34.5cm였어요.")).toBeInTheDocument();
     act(() => { vi.advanceTimersByTime(1000); });
@@ -206,8 +206,8 @@ describe("SplitScreen", () => {
     );
 
     const ball = screen.getByAltText("볼링공");
-    fireEvent.transitionEnd(ball); // left
-    fireEvent.transitionEnd(ball); // top
+    fireEvent.transitionEnd(ball, { propertyName: "top" }); // left
+    fireEvent.transitionEnd(ball, { propertyName: "top" }); // top
 
     act(() => { vi.advanceTimersByTime(1000); });
     expect(onThrowShown).toHaveBeenCalledTimes(1);
@@ -227,7 +227,7 @@ describe("SplitScreen", () => {
         onThrowShown={onThrowShown}
       />
     );
-    fireEvent.transitionEnd(screen.getByAltText("볼링공"));
+    fireEvent.transitionEnd(screen.getByAltText("볼링공"), { propertyName: "top" });
 
     // 세 번째 시도도 같은 답(10)을 던졌는데, 이번엔 정답이라 게임이 끝난다.
     // top은 이미 도착 위치, left도 안 바뀌므로 transitionend가 오지 않는다.
@@ -268,7 +268,7 @@ describe("SplitScreen", () => {
     );
 
     const ball = screen.getByAltText("볼링공");
-    fireEvent.transitionEnd(ball);
+    fireEvent.transitionEnd(ball, { propertyName: "top" });
 
     // 먼저 이번 투구의 결과를 보여준다
     expect(ball).toHaveStyle({ left: `${cmToPct(43)}%` });
@@ -279,7 +279,7 @@ describe("SplitScreen", () => {
     });
 
     // 다음 시도를 위해 공은 출발선으로, 핀은 다시 선 상태로
-    expect(ball).toHaveStyle({ left: "50%", top: "78%" });
+    expect(ball).toHaveStyle({ left: "49%", top: "92%" });
     expect(screen.getByTestId("pin-5")).toHaveAttribute("src", "/sprites/pin.png");
     // 무엇이 일어났는지는 계속 읽을 수 있어야 한다
     expect(screen.getByText("핀 가운데 쪽을 맞혀서 핀이 뒤로 밀렸어요.")).toBeInTheDocument();
@@ -301,7 +301,7 @@ describe("SplitScreen", () => {
     );
 
     const ball = screen.getByAltText("볼링공");
-    fireEvent.transitionEnd(ball);
+    fireEvent.transitionEnd(ball, { propertyName: "top" });
 
     act(() => {
       vi.advanceTimersByTime(RETURN_DELAY_MS);

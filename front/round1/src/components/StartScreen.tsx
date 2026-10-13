@@ -1,3 +1,5 @@
+import schoolAisle from "../../../shared/school-aisle.png";
+
 interface StartScreenProps {
   onStart: () => void;
   loading: boolean;
@@ -5,7 +7,7 @@ interface StartScreenProps {
 
 export function StartScreen({ onStart, loading }: StartScreenProps) {
   return (
-    <div className="flex flex-col items-center gap-6 p-8">
+    <div className="flex min-h-screen flex-col items-center justify-center gap-6 bg-cover bg-center p-8" style={{ backgroundImage: `url(${schoolAisle})` }}>
       <h1 className="text-2xl font-bold">학교 복도 볼링</h1>
       <section className="bowling-guide">
         <h2>1라운드 · 먼저 조준하는 법을 배워요</h2>

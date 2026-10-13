@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { startGame, submitBallSize, submitSplit, ApiError } from "./api";
 import type { BallProblem, SplitProblem, SplitStageResponse } from "./types";
 import { StartScreen } from "./components/StartScreen";
@@ -47,6 +47,10 @@ function errorMessage(error: unknown): string {
 export function App() {
   const [state, setState] = useState<GameState>(initialState);
   const [number, setNumber] = useState(0); // 방문객 번호. 결과 화면에서 쓴다
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [state.screen]);
 
   async function handleStart() {
     setState({ screen: "idle", loading: true });

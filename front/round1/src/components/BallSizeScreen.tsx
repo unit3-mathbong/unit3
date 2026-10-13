@@ -1,4 +1,5 @@
 import type { BallProblem } from "../types";
+import schoolAisle from "../../../shared/school-aisle.png";
 import { AttemptCounter } from "./AttemptCounter";
 import { NumberAnswerForm } from "./NumberAnswerForm";
 
@@ -21,7 +22,7 @@ export function BallSizeScreen({
   return (
     <div
       className="flex min-h-screen flex-col items-center justify-center gap-6 bg-cover p-8"
-      style={{ backgroundImage: "url('/hallway.svg')", imageRendering: "pixelated" }}
+      style={{ backgroundImage: `url(${schoolAisle})`, backgroundPosition: "center" }}
     >
       <p className="max-w-xl text-center text-lg text-slate-900">{problem.question}</p>
       <section className="bowling-guide" aria-label="공 크기 풀이 도움말">

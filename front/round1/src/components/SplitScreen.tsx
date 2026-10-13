@@ -37,7 +37,8 @@ function fallenPins(problem: SplitProblem, outcome: Outcome, answer: number): nu
   return knockedPins(
     problem.pins.filter((pin) => pin !== problem.target),
     answer,
-    problem.ball_diameter
+    problem.ball_diameter,
+    problem.pin_shift ?? 0
   );
 }
 

@@ -23,7 +23,7 @@ img.pixel {
  .bowling-coach{width:100%;max-width:42rem;padding:16px 20px;background:#fffbea;border:3px solid #193d57;color:#193d57;line-height:1.9;box-shadow:4px 4px #54cc52}
  .pin-flying-left{animation:pin-left 750ms ease-out both}
  .pin-flying-right{animation:pin-right 750ms ease-out both}
- .pin-impact{position:absolute;left:35%;top:42%;font-size:clamp(24px,5vw,42px);color:#fffbea;text-shadow:3px 3px #193d57;animation:impact-pop 850ms ease-out both}
+ .pin-impact{position:absolute;z-index:101;left:35%;top:42%;font-size:clamp(24px,5vw,42px);color:#fffbea;text-shadow:3px 3px #193d57;animation:impact-pop 850ms ease-out both}
  @keyframes pin-left{0%{transform:translate(0,0) rotate(0)}30%{transform:translate(-24px,-36px) rotate(-65deg)}65%{transform:translate(-50px,10px) rotate(-155deg)}100%{transform:translate(-60px,18px) rotate(-180deg);opacity:.65}}
  @keyframes pin-right{0%{transform:translate(0,0) rotate(0)}30%{transform:translate(24px,-36px) rotate(65deg)}65%{transform:translate(50px,10px) rotate(155deg)}100%{transform:translate(60px,18px) rotate(180deg);opacity:.65}}
  @keyframes impact-pop{0%{opacity:0;transform:scale(.4)}25%{opacity:1;transform:scale(1.2)}100%{opacity:1;transform:scale(1)}}

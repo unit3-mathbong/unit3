@@ -24,21 +24,28 @@ const result: SplitStageResponse = {
 };
 
 describe("ResultScreen", () => {
-  it("shows the visitor number, score out of six, stage points, time and rank", () => {
+  it("shows the visitor number, score out of six, stage points and time", () => {
     render(<ResultScreen result={result} number={37} onRestart={vi.fn()} />);
 
     expect(screen.getByText("방문객 #37")).toBeInTheDocument();
     expect(screen.getByTestId("score")).toHaveTextContent("5점 / 6");
     expect(screen.getByText("1단계 3점 · 2단계 2점")).toBeInTheDocument();
     expect(screen.getByText("1분 42초")).toBeInTheDocument();
-    expect(screen.getByText("현재 3등")).toBeInTheDocument();
+    expect(screen.getByText("1라운드 볼링 완료!")).toBeInTheDocument();
   });
 
-  it("lists the top players", () => {
+  it("requests the next round with the completed record when embedded", async () => {
+    const user = userEvent.setup();
+    const postMessage = vi.fn();
+    vi.spyOn(window, "parent", "get").mockReturnValue({ postMessage } as unknown as Window);
     render(<ResultScreen result={result} number={37} onRestart={vi.fn()} />);
 
-    expect(screen.getByText("1 방문객 #12")).toBeInTheDocument();
-    expect(screen.getByText("2 방문객 #37")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "2라운드 야구로 →" }));
+    expect(postMessage).toHaveBeenCalledWith(
+      { type: "round-complete", round: 1, recordId: 37, advance: true },
+      window.location.origin
+    );
+    vi.restoreAllMocks();
   });
 
   it("restarts the game", async () => {

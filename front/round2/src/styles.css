@@ -114,7 +114,7 @@
 .field-verdict.out{background:#54cc52}.field-verdict.safe{background:#ffba69}
 .catch-celebrate{animation:catch-jump .55s ease-out 2}
 @keyframes verdict-arrive{from{opacity:0;transform:scale(.5) rotate(-12deg)}to{opacity:1;transform:scale(1) rotate(0)}}
-@keyframes catch-jump{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}
+@keyframes catch-jump{0%,100%{translate:0 0}50%{translate:0 -14px}}
 @media(prefers-reduced-motion:reduce){.field-verdict,.catch-celebrate{animation:none}}
 .clean-field .field-verdict{z-index:12;white-space:nowrap}
 .throw-layer{position:absolute;inset:0;width:100%;height:100%;z-index:9;overflow:visible;pointer-events:none}
