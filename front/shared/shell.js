@@ -49,7 +49,11 @@ async function show() {
     welcome.querySelectorAll('p')[1].textContent = '각 게임의 원래 점수 기준으로 기록했습니다.';
     start.textContent = '메인으로 나가기';
     document.querySelector('#progress').textContent = '전체 라운드 완료';
-    if (enteringResults) await explain('finish');
+    if (enteringResults) {
+      await explain('finish');
+      registrationScreen.scrollIntoView({block:'start'});
+      document.querySelector(session.registration ? '#finish-home' : '#final-nickname').focus({preventScroll:true});
+    }
     return;
   }
   welcome.hidden = true;

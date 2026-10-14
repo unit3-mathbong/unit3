@@ -1,4 +1,4 @@
-import { BALL_START_TOP_PCT, LANE_WIDTH_CM, PIN_POSITIONS, PIN_RADIUS_CM, PIN_ROW_PCT, cmToPct, laneWidthPct } from "../lane";
+import { BALL_START_TOP_PCT, LANE_WIDTH_CM, PIN_POSITIONS, PIN_RADIUS_CM, cmToPct, laneWidthPct } from "../lane";
 import schoolAisle from "../../../shared/school-aisle.png";
 
 interface LaneViewProps {
@@ -25,7 +25,8 @@ export function LaneView({
   onBallArrived,
 }: LaneViewProps) {
   const thrown = ballX !== null;
-  const ballTop = thrown ? PIN_ROW_PCT[target] : BALL_START_TOP_PCT;
+  const pinRow = (pin: number) => pin === target ? 72 : 67;
+  const ballTop = thrown ? pinRow(target) : BALL_START_TOP_PCT;
   return (
     <div
       className="bowling-lane relative mx-auto w-full max-w-2xl overflow-hidden bg-cover"
@@ -39,7 +40,7 @@ export function LaneView({
           src={fallen.includes(pin) ? "/sprites/pin-down.png" : "/sprites/pin.png"}
           alt={`${pin}번 핀`}
           className={`pixel absolute -translate-x-1/2 -translate-y-full ${fallen.includes(pin) ? `pin-flying-${direction}` : ""}`}
-          style={{ left: `${cmToPct(PIN_POSITIONS[pin] + pinShift, PIN_ROW_PCT[pin])}%`, top: `${PIN_ROW_PCT[pin]}%`, width: `${2 * PIN_RADIUS_CM / LANE_WIDTH_CM * laneWidthPct(PIN_ROW_PCT[pin])}%`, zIndex: PIN_ROW_PCT[pin], animationDelay: `${pin === target ? 0 : 130 + pins.indexOf(pin) * 100}ms` }}
+          style={{ left: `${cmToPct(PIN_POSITIONS[pin] + pinShift, pinRow(pin))}%`, top: `${pinRow(pin)}%`, width: `${2 * PIN_RADIUS_CM / LANE_WIDTH_CM * laneWidthPct(pinRow(pin))}%`, zIndex: pinRow(pin), animationDelay: `${pin === target ? 0 : 130 + pins.indexOf(pin) * 100}ms` }}
         />
       ))}
       {fallen.length > 0 && <span className="pin-impact" role="status">{fallen.length === pins.length ? "SPARE!" : "HIT!"}</span>}
@@ -49,8 +50,8 @@ export function LaneView({
         className="absolute -translate-x-1/2 -translate-y-full whitespace-nowrap text-sm text-orange-600"
         aria-label={`핀을 ${direction === "left" ? "왼쪽" : "오른쪽"}으로 보내세요`}
         style={{
-          left: `${cmToPct(PIN_POSITIONS[target] + pinShift, PIN_ROW_PCT[target])}%`,
-          top: `${PIN_ROW_PCT[target] - 18}%`,
+          left: `${cmToPct(PIN_POSITIONS[target] + pinShift, pinRow(target))}%`,
+          top: `${pinRow(target) - 18}%`,
           zIndex: 100,
         }}
       >

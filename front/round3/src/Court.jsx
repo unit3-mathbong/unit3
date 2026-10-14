@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { height, radius } from './physics';
+import { height, radius, rimRadius, defenderBox } from './physics';
+import { drawShooter } from './shooter';
 
 const scale = 49, ox = 150, oy = 433;
 const X = x => ox + x * scale;
@@ -7,7 +8,7 @@ const X = x => ox + x * scale;
 const verticalScale = 40;
 const Y = y => oy - y * verticalScale;
 
-function draw(ctx, { level, a, b, valid, ball, history, success, grid }) {
+function draw(ctx, { level, a, b, valid, ball, history, success, grid, defenderTime = 0 }) {
   const rect = (x, y, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
   const line = (x, y, xx, yy, color, width = 1) => {
     ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(xx, yy); ctx.stroke();
@@ -80,10 +81,18 @@ function draw(ctx, { level, a, b, valid, ball, history, success, grid }) {
   const trajectory = (shot, color, dashed = false) => {
     ctx.save(); ctx.beginPath(); ctx.rect(0, 12, 960, 421); ctx.clip();
     ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = dashed ? 3 : 2; ctx.setLineDash(dashed ? [5, 7] : []);
-    for (let x = 0; x <= shot.end; x += .025) { const y = height(x, shot.a, shot.b); if (!x) ctx.moveTo(X(x), Y(y)); else ctx.lineTo(X(x), Y(y)); }
+     for (let x = 0; x <= shot.end; x += .025) { const y = height(x, shot.a, shot.b); if (!x) ctx.moveTo(X(x), Y(y)); else ctx.lineTo(X(x), Y(y)); }
     ctx.stroke(); ctx.restore();
   };
-  for (const shot of history) { trajectory(shot, '#ba615f99'); text('×', X(shot.end) - 5, Y(height(shot.end, shot.a, shot.b)) + 5, '#ad4945', 20); }
+   for (const shot of history) {
+     ctx.beginPath(); ctx.strokeStyle='#ba615f99'; ctx.lineWidth=2;
+     for (const [i,frame] of shot.frames.entries()) {
+       if(i===0)ctx.moveTo(X(frame.x),Y(frame.y)); else ctx.lineTo(X(frame.x),Y(frame.y));
+     }
+     ctx.stroke();
+     const {x,y}=shot.frames.at(-1);
+     text('×', X(x) - 5, Y(y) + 5, '#ad4945', 20);
+   }
   if (valid) {
     trajectory({ a, b, end: level.preview }, '#f8ffe6', true);
     const p = -b / (2 * a), q = height(p, a, b);
@@ -97,32 +106,92 @@ function draw(ctx, { level, a, b, valid, ball, history, success, grid }) {
       text(`(${p.toFixed(1)}, ${q.toFixed(1)})`, labelX + 2, labelY + 17, '#fffbea', 16);
     }
   }
-  const hx = X(level.x), hy = Y(level.y);
+   for (const [index, defender] of (level.defenders || []).entries()) {
+     const box=defenderBox(defender,defenderTime);
+     // A handful of fading full-body outlines keeps the motion readable.
+     ctx.save();
+     ctx.strokeStyle='#fffbea';ctx.lineWidth=1.5;ctx.lineJoin='round';
+     for(let age=.84;age>.1;age-=.14) {
+       if(defenderTime<age)continue;
+       const past=defenderBox(defender,defenderTime-age);
+        const px=X(past.x+past.width/2), py=Y(past.bottom);
+        const ph=(past.top-past.bottom)*verticalScale, pw=past.width*scale;
+        ctx.globalAlpha=(1-age/.9)*.25;
+        ctx.beginPath();
+        const outline=[[-.54,0],[-.51,.83],[-.51,1],[-.29,1],[-.29,.83],[-.3,.72],
+          [-.32,.88],[.32,.88],[.3,.72],[.29,.83],[.29,1],[.51,1],[.51,.83],
+          [.54,.68],[.42,.33],[.49,.04],[.64,.04],[.64,-.01],[.18,-.01],
+          [.06,.31],[-.06,.31],[-.18,-.01],[-.57,-.01],[-.57,.04],[-.49,.04],[-.42,.33],[-.54,.68]];
+        outline.forEach(([dx,dy],i)=>i?ctx.lineTo(px+dx*pw,py-dy*ph):ctx.moveTo(px+dx*pw,py-dy*ph));
+        ctx.closePath();ctx.stroke();
+     }
+     ctx.restore();
+     const cx=X(box.x+box.width/2), feet=Y(box.bottom), top=Y(box.top);
+     const h=feet-top, w=box.width*scale;
+     ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+     ctx.fillStyle='#173b5f30';ctx.beginPath();ctx.ellipse(cx,oy+3,w*.75,5,0,0,Math.PI*2);ctx.fill();
+     // Raised hands, head, torso and split stance fill the blocking silhouette.
+     line(cx-w*.2,feet-h*.35,cx-w*.35,feet-4,'#173b5f',w*.28);
+     line(cx+w*.2,feet-h*.35,cx+w*.35,feet-4,'#173b5f',w*.28);
+     line(cx-w*.48,feet-3,cx-w*.12,feet-3,'#fffbea',6);
+     line(cx+w*.2,feet-3,cx+w*.55,feet-3,'#fffbea',6);
+     rect(cx-w*.42,feet-h*.7,w*.84,h*.37,'#bc4f39');
+     rect(cx-w*.42,feet-h*.38,w*.84,5,'#ffd15c');
+     ctx.fillStyle='#dba67c';ctx.beginPath();ctx.roundRect(cx-w*.3,feet-h*.87,w*.6,h*.16,5);ctx.fill();
+     rect(cx-w*.32,feet-h*.88,w*.64,7,'#233e44');
+     for(const side of [-1,1]) {
+       line(cx+side*w*.35,feet-h*.68,cx+side*w*.4,feet-h*.83,'#dba67c',8);
+       line(cx+side*w*.4,feet-h*.83,cx+side*w*.4,top+3,'#dba67c',7);
+     }
+     text(String(index+11),cx-9,feet-h*.49,'#fffbea',16);
+     text(`수비 ${index+1}`,cx-25,top-12,'#193d57',12);
+     ctx.restore();
+   }
+   const hx = X(level.x), hy = Y(level.y);
   rect(hx + 45, hy - 66, 8, 433 - hy + 66, '#215876'); rect(hx + 32, Y(level.y + 75 / scale), 12, 86 * verticalScale / scale, '#f5f7e9'); rect(hx + 35, hy - 36, 5, 30, '#256da4');
-  for (let i = 0; i < 5; i++) line(hx + level.rim * scale * (-1 + i / 2), hy, hx - 17 + i * 8.5, hy + 35, '#f8fff2', 2);
-  line(hx - 22, hy + 17, hx + 22, hy + 17, '#f8fff2', 2); text(`TARGET (${level.x}, ${level.y})`, hx - 86, hy - 91, '#164d6b', 12);
-  rect(89, 363, 15, 56, '#173b5f'); rect(112, 363, 15, 56, '#173b5f'); rect(81, 417, 25, 14, '#f2f3df'); rect(112, 417, 28, 14, '#f2f3df');
-  rect(84, 310, 45, 57, '#125c96'); rect(84, 350, 45, 9, '#5ecca0'); rect(89, 278, 30, 33, '#dba67c'); rect(86, 275, 35, 12, '#233e44');
-  rect(123, Y(2) - 12, 21, 12, '#dba67c'); rect(136, Y(2) - 18, 12, 18, '#dba67c'); text('07', 94, 342, '#edf8de', 19); text('(0, 2)', 56, 261, '#28526a', 12);
-  const pos = ball || { x: 0, y: 2 };
-  ctx.save(); ctx.translate(X(pos.x), Y(pos.y)); ctx.rotate(pos.x * 2); ctx.fillStyle = '#e99c43'; ctx.strokeStyle = '#754c28'; ctx.lineWidth = 1.8;
-  ctx.beginPath(); ctx.arc(0, 0, radius * scale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+   const sway = (ball?.net || 0) * 12, stretch = Math.abs(ball?.net || 0) * 14;
+   for (let i = 0; i < 5; i++) line(hx + level.rim * scale * (-1 + i / 2), hy, hx - 17 + i * 8.5 + sway, hy + 35 + stretch, '#f8fff2', 2);
+   line(hx - 22 + sway / 2, hy + 17 + stretch / 2, hx + 22 + sway / 2, hy + 17 + stretch / 2, '#f8fff2', 2); text(`TARGET (${level.x}, ${level.y})`, hx - 86, hy - 91, '#164d6b', 12);
+   // Place the foreground athlete so the fully extended release hand meets
+   // the court's (0, 2) release point, without changing the shot equation.
+   ctx.save();ctx.translate(45,148);ctx.scale(.7,.7);
+   const localHand = drawShooter(ctx, ball?.shotTime ?? -1, radius * scale / .7);
+   ctx.restore();
+   const hand = {x:45+localHand.x*.7,y:148+localHand.y*.7};
+   text('(0, 2)',56,Y(2)-30,'#28526a',12);
+   const pos = ball || { x: 0, y: 2 };
+   const held = !ball || ball.held;
+   ctx.save(); ctx.translate(held?hand.x:X(pos.x), held?hand.y:Y(pos.y)); ctx.rotate(pos.x * 2); ctx.fillStyle = '#e99c43'; ctx.strokeStyle = '#754c28'; ctx.lineWidth = 1.8;
+   ctx.beginPath(); ctx.ellipse(0, 0, radius * scale, radius * verticalScale, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   line(-9, 0, 9, 0, '#754c28', 1.5); line(0, -9, 0, 9, '#754c28', 1.5); ctx.restore();
-  rect(hx - level.rim * scale, hy - 3, level.rim * 2 * scale, 5, '#df8140');
-  if (success) { rect(342, 84, 257, 56, '#126249'); text('SWISH! NICE SHOT.', 360, 120, '#e8ffc8', 22); }
+   ctx.strokeStyle='#df814080'; ctx.lineWidth=1;
+   ctx.beginPath();ctx.ellipse(hx,hy,level.rim*scale,4,0,0,Math.PI*2);ctx.stroke();
+   for(const side of [-1,1]) {
+     ctx.fillStyle='#df8140';ctx.beginPath();
+     ctx.ellipse(hx+side*level.rim*scale,hy,rimRadius*scale,rimRadius*verticalScale,0,0,Math.PI*2);ctx.fill();
+   }
+   if (success || ball?.scored) { rect(342, 84, 257, 56, '#126249'); text('GOAL! NICE SHOT.', 360, 120, '#e8ffc8', 22); }
 }
 
 export default function Court(props) {
-  const ref = useRef(null);
-  useEffect(() => {
-    const ctx = ref.current.getContext('2d');
+   const ref = useRef(null);
+   const latest = useRef(props);
+   latest.current = props;
+   useEffect(() => {
+     const ctx = ref.current.getContext('2d');
     // Render sharply at device resolution without changing physics coordinates.
     const ratio = Math.max(1, window.devicePixelRatio || 1);
     ref.current.width = 960 * ratio;
     ref.current.height = 500 * ratio;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.imageSmoothingEnabled = false;
-    draw(ctx, props);
-  }, [props]);
+     let animation;
+     function frame(now) {
+       draw(ctx, {...latest.current, defenderTime: Math.max(0,(now-latest.current.clock.current)/1000)});
+       animation=requestAnimationFrame(frame);
+     }
+     animation=requestAnimationFrame(frame);
+     return () => cancelAnimationFrame(animation);
+   }, []);
   return <canvas ref={ref} width="480" height="250" aria-label={`학교 체육관 옆면. 골대 (${props.level.x}, ${props.level.y}), 출발점 (0, 2). 점선은 예상 궤적입니다.`} />;
 }

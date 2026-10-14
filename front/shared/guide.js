@@ -33,16 +33,20 @@ next.onclick=()=>{
  if(index<stories[place].length-1){index++;render();return;}
  guide.close();
 };
-guide.addEventListener('cancel',event=>event.preventDefault());
 guide.addEventListener('keydown',event=>{if(event.repeat && ['Enter','Space'].includes(event.code))event.preventDefault();});
 guide.addEventListener('close',()=>{
- document.body.classList.remove('cat-speaking');
+ if(guide.open)return;
  const resolve=complete;complete=null;resolve?.();
 });
 export function explain(current){
+ if(guide.open)guide.close();
+ const previous=complete;complete=null;previous?.();
  place=current;index=0;render();
- document.body.classList.add('cat-speaking');
- return new Promise(resolve=>{complete=resolve;guide.showModal();next.focus();});
+ return new Promise((resolve,reject)=>{
+  complete=resolve;
+  try{guide.showModal();next.focus();}
+  catch(error){complete=null;guide.close();reject(error);}
+ });
 }
 
 try {

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { LaneView } from "./LaneView";
-import { BALL_START_TOP_PCT, LANE_WIDTH_CM, PIN_POSITIONS, PIN_ROW_PCT, cmToPct, laneWidthPct } from "../lane";
+import { BALL_START_TOP_PCT, LANE_WIDTH_CM, PIN_POSITIONS, cmToPct, laneWidthPct } from "../lane";
 
 const base = {
   pins: [5, 10],
@@ -47,17 +47,18 @@ describe("LaneView", () => {
     expect(onBallArrived).toHaveBeenCalled();
   });
 
-  it("projects shifted rear pins and the ball onto the same floor depth", () => {
+  it("places even a rear-numbered target in front of secondary pins", () => {
     render(<LaneView {...base} target={10} pinShift={-3} ballX={80} />);
     expect(screen.getByTestId("pin-10")).toHaveStyle({
-      left: `${cmToPct(PIN_POSITIONS[10] - 3, PIN_ROW_PCT[10])}%`,
-      top: `${PIN_ROW_PCT[10]}%`,
+      left: `${cmToPct(PIN_POSITIONS[10] - 3, 72)}%`,
+      top: "72%",
     });
     expect(screen.getByAltText("볼링공")).toHaveStyle({
-      left: `${cmToPct(80, PIN_ROW_PCT[10])}%`,
-      top: `${PIN_ROW_PCT[10]}%`,
-      width: `${base.ballDiameter / LANE_WIDTH_CM * laneWidthPct(PIN_ROW_PCT[10])}%`,
+      left: `${cmToPct(80, 72)}%`,
+      top: "72%",
+      width: `${base.ballDiameter / LANE_WIDTH_CM * laneWidthPct(72)}%`,
     });
+    expect(screen.getByTestId("pin-5")).toHaveStyle({ top: "67%" });
   });
 
   it("shrinks the ball on approach and ignores return transitions", () => {

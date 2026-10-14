@@ -9,6 +9,7 @@ class Shot(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     a: float = Field(ge=-2, le=-.01)
     b: float = Field(ge=.1, le=8)
+    start_time: float = Field(default=0, ge=0, le=86400)
 
 
 class GameSubmission(BaseModel):

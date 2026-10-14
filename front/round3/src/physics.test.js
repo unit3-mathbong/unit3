@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rounds, evaluate } from './physics.js';
+import { rounds, evaluate, animateShot, simulateShot, radius, rimRadius } from './physics.js';
 import { fromVertex } from './vertex.js';
 
 test('vertex controls preserve the release point and allow every round to be cleared', () => {
@@ -37,5 +37,63 @@ test('low shots fail and all valid coefficient extremes yield finite endpoints',
       const result = evaluate(a, b, level);
       assert.ok(Number.isFinite(result.end) && result.end > 0 && result.end <= 15.5);
     }
+  }
+});
+
+test('backboard reflects a bank shot into the rim without a swish bonus', () => {
+  const level = { x: 9, y: 3.5, rim: .62, obstacles: [] };
+  const result = evaluate(-.1, 1.14, level);
+  assert.equal(result.success, true);
+  assert.equal(result.perfect, false);
+  assert.equal(result.bank, true);
+  const frames = animateShot(-.1, 1.14, level, result);
+  const scored = frames.findIndex(frame => frame.scored);
+  assert.ok(scored > 0);
+  assert.ok(frames.slice(scored).some(frame => Math.abs(frame.net) > .2));
+  const floor = frames.findIndex((frame, i) => i > scored && frame.y === radius);
+  assert.ok(floor > scored);
+  assert.ok(frames.slice(floor + 1).some(frame => frame.y > radius + .1));
+  assert.equal(frames.at(-1).y, radius);
+  assert.ok(frames.every(frame => Number.isFinite(frame.x) && frame.y >= radius));
+});
+
+test('a wall before the backboard still blocks the shot', () => {
+  const result = evaluate(-.1, 1.14, { x: 9, y: 3.5, rim: .62, obstacles: [{ x: 4, width: .6, bottom: 0, top: 8 }] });
+  assert.equal(result.success, false);
+  assert.equal(result.bank, false);
+});
+
+test('rim contact can bounce in or out, and never awards a swish bonus', () => {
+  const level = {x:9,y:3.5,rim:.62,obstacles:[]};
+  for(const [b,success] of [[1.1,true],[1.12,false]]) {
+    const result=simulateShot(-.1,b,level);
+    assert.equal(result.success,success);
+    assert.equal(result.perfect,false);
+    assert.ok(result.contacts.some(c=>c.kind==='rim'));
+    for(const frame of result.frames)for(const rimX of [level.x-level.rim,level.x+level.rim]) {
+      assert.ok(Math.hypot(frame.x-rimX,frame.y-level.y)>=radius+rimRadius-1e-6);
+    }
+  }
+});
+
+test('the entire rebound and floor animation collides with the back of a wall', () => {
+  const level={x:9,y:3.5,rim:.62,obstacles:[{x:7,width:.6,bottom:0,top:3}]};
+  const result=simulateShot(-.1,1.21,level);
+  assert.ok(result.contacts.some(c=>c.kind==='board'));
+  assert.ok(result.contacts.some(c=>c.kind==='wall'&&c.nx===1&&c.vx>0));
+  for(const frame of result.frames) {
+    const dx=frame.x-Math.max(7,Math.min(7.6,frame.x));
+    const dy=frame.y-Math.max(0,Math.min(3,frame.y));
+    assert.ok(Math.hypot(dx,dy)>=radius-1e-6);
+  }
+});
+
+test('animation and scoring agree after repeated rim and board contacts', () => {
+  const level={x:9,y:3.5,rim:.62,obstacles:[]};
+  for(const b of [1.1,1.11,1.12,1.14,1.3]) {
+    const result=evaluate(-.1,b,level), animation=simulateShot(-.1,b,level);
+    assert.equal(animation.success,result.success);
+    assert.equal(animation.perfect,result.perfect);
+    assert.equal(animation.frames.some(frame=>frame.scored),result.success);
   }
 });
