@@ -112,7 +112,7 @@ export default function App() {
     saveLock.current = true; setSaving(true); setSaveError('');
     try {
       const data = await request('/games', { method: 'POST', body: JSON.stringify({ submission_id: game.id, randomized: true, nickname: nickname.trim(), rounds: game.shots }) });
-      window.parent.postMessage({ type: 'round-complete', round: 3, recordId: data.id, advance: true }, window.location.origin);
+      window.parent.postMessage({ type: 'round-complete', round: 3, recordId: data.id, proof: game.id, advance: true }, window.location.origin);
       setSaved(data); setRefresh(v => v + 1);
     } catch (error) { setSaveError(error.message); }
     finally { setSaving(false); saveLock.current = false; }

@@ -34,7 +34,7 @@ type GameState =
       lastThrow: SplitStageResponse | null;
       lastAnswer: number | null;
     }
-  | { screen: "finished"; result: SplitStageResponse; problem: SplitProblem; lastAnswer: number }
+  | { screen: "finished"; gameId: string; result: SplitStageResponse; problem: SplitProblem; lastAnswer: number }
   | { screen: "error"; message: string };
 
 const initialState: GameState = { screen: "idle", loading: false };
@@ -135,9 +135,10 @@ export function App() {
   function handleThrowShown() {
     if (state.screen !== "split" || !state.lastThrow) return;
     if (state.lastThrow.stage !== "finished") return;
-    window.parent.postMessage({ type: "round-complete", round: 1, recordId: number }, window.location.origin);
+    window.parent.postMessage({ type: "round-complete", round: 1, recordId: number, proof: state.gameId }, window.location.origin);
     setState({
       screen: "finished",
+      gameId: state.gameId,
       result: state.lastThrow,
       problem: state.problem,
       lastAnswer: state.lastAnswer ?? 0,
@@ -183,7 +184,7 @@ export function App() {
         />
       );
     case "finished":
-      return <ResultScreen result={state.result} number={number} onRestart={handleRestart} />;
+      return <ResultScreen result={state.result} number={number} gameId={state.gameId} onRestart={handleRestart} />;
     case "error":
       return <ErrorScreen message={state.message} onRetry={handleRestart} />;
   }

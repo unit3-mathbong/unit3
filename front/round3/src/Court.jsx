@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { height, radius, rimRadius, defenderBox } from './physics';
 import { drawShooter } from './shooter';
 
-const scale = 49, ox = 150, oy = 433;
+const scale = 49, ox = 150, oy = 461;
 const X = x => ox + x * scale;
 // Leave headroom for randomized ceilings (up to 8.4) and a vertex at y=9.
 const verticalScale = 40;
@@ -42,9 +42,12 @@ function draw(ctx, { level, a, b, valid, ball, history, success, grid, defenderT
     text('MC', x + 9, 173, '#e2f2da', 16); text('26', x + 12, 201, '#8ed0ac', 14);
   }
   rect(0, 432, 960, 68, '#d7b67e');
-  for (let y = 439; y < 500; y += 12) { line(0, y, 960, y, '#97734345'); for (let x = (y % 3) * 70; x < 960; x += 160) line(x, y, x, y + 12, '#97734335'); }
+  for (const y of [437,444,454,468,487]) line(0,y,960,y,'#97734345');
+  for(let x=-960;x<1920;x+=120) {
+    line(480+(x-480)*.45,433,x,500,'#97734335');
+  }
   line(0, 434, 960, 434, '#f4f1d5', 4); line(0, 487, 960, 487, '#f7f3d9', 3);
-  ctx.strokeStyle = '#f7f3d9'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(700, 461, 90, 24, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = '#f7f3d9'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(X(level.x), oy, 90, 22, 0, 0, Math.PI * 2); ctx.stroke();
   if (grid) {
     for (let x = 0; x <= 15; x++) { line(X(x), 63, X(x), oy, '#ffffff35'); if (x % 2 === 0) text(String(x), X(x) - 4, oy + 20); }
     for (let y = 0; y <= 9; y++) { line(ox, Y(y), 918, Y(y), '#ffffff35'); text(String(y), ox - 23, Y(y) + 4); }
@@ -79,7 +82,7 @@ function draw(ctx, { level, a, b, valid, ball, history, success, grid, defenderT
     }
   }
   const trajectory = (shot, color, dashed = false) => {
-    ctx.save(); ctx.beginPath(); ctx.rect(0, 12, 960, 421); ctx.clip();
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 12, 960, oy-12); ctx.clip();
     ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = dashed ? 3 : 2; ctx.setLineDash(dashed ? [5, 7] : []);
      for (let x = 0; x <= shot.end; x += .025) { const y = height(x, shot.a, shot.b); if (!x) ctx.moveTo(X(x), Y(y)); else ctx.lineTo(X(x), Y(y)); }
     ctx.stroke(); ctx.restore();
@@ -148,7 +151,9 @@ function draw(ctx, { level, a, b, valid, ball, history, success, grid, defenderT
      ctx.restore();
    }
    const hx = X(level.x), hy = Y(level.y);
-  rect(hx + 45, hy - 66, 8, 433 - hy + 66, '#215876'); rect(hx + 32, Y(level.y + 75 / scale), 12, 86 * verticalScale / scale, '#f5f7e9'); rect(hx + 35, hy - 36, 5, 30, '#256da4');
+   ctx.fillStyle='#173b5f30';ctx.beginPath();ctx.ellipse(hx+49,oy+3,28,7,0,0,Math.PI*2);ctx.fill();
+   rect(hx+27,oy-4,44,7,'#193d57');
+   rect(hx + 45, hy - 66, 8, oy - hy + 66, '#215876'); rect(hx + 32, Y(level.y + 75 / scale), 12, 86 * verticalScale / scale, '#f5f7e9'); rect(hx + 35, hy - 36, 5, 30, '#256da4');
    const sway = (ball?.net || 0) * 12, stretch = Math.abs(ball?.net || 0) * 14;
    for (let i = 0; i < 5; i++) line(hx + level.rim * scale * (-1 + i / 2), hy, hx - 17 + i * 8.5 + sway, hy + 35 + stretch, '#f8fff2', 2);
    line(hx - 22 + sway / 2, hy + 17 + stretch / 2, hx + 22 + sway / 2, hy + 17 + stretch / 2, '#f8fff2', 2); text(`TARGET (${level.x}, ${level.y})`, hx - 86, hy - 91, '#164d6b', 12);

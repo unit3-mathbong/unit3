@@ -11,7 +11,7 @@ try:
         assert api.get(path).status_code == 200, path
     sid = api.post('/api/sessions', json={}).json()['id']
     assert api.post(f'/api/sessions/{sid}/register', json={'nickname': 'smoke-test'}).status_code == 409
-    assert api.post(f'/api/sessions/{sid}/rounds/2', json={'record_id': 1}).status_code == 409
+    assert api.post(f'/api/sessions/{sid}/rounds/2', json={'record_id': 1, 'proof': 'invalid-proof-value'}).status_code == 409
     game = api.post('/round1/api/games').json()
     records[1] = game['number']
     for stage in ['ball-size', 'split']:
@@ -19,26 +19,32 @@ try:
             response = api.post(f"/round1/api/games/{game['id']}/{stage}", json={'answer': -999})
             assert response.status_code == 200, response.text
     assert response.json()['stage'] == 'finished'
-    assert api.post(f'/api/sessions/{sid}/rounds/1', json={'record_id': records[1]}).status_code == 200
-    response = api.post('/round2/api/rankings', json={'nickname': 'smoke-test', 'score': 2, 'completion_time_seconds': 30})
+    assert api.post(f'/api/sessions/{sid}/rounds/1', json={'record_id': records[1], 'proof': 'wrong-proof-value'}).status_code == 403
+    assert api.post(f'/api/sessions/{sid}/rounds/1', json={'record_id': records[1], 'proof': game['id']}).status_code == 200
+    baseball = api.post('/round2/api/games').json()
+    answers = [round((p['a']**2+p['b']**2)**.5) for p in baseball['problems']]
+    answers[2] = 999
+    response = api.post('/round2/api/games/finish', json={'game_id': baseball['id'], 'nickname': 'smoke-test', 'answers': answers})
     assert response.status_code == 201, response.text
     records[2] = response.json()['id']
-    assert api.post(f'/api/sessions/{sid}/rounds/2', json={'record_id': records[2]}).status_code == 200
-    response = api.post('/round3/api/games', json={'submission_id': str(uuid4()), 'nickname': 'smoke-test', 'rounds': [[{'a': -2, 'b': .1}] * 3] * 3})
+    assert api.post(f'/api/sessions/{sid}/rounds/2', json={'record_id': records[2], 'proof': baseball['id']}).status_code == 200
+    basketball_id = str(uuid4())
+    response = api.post('/round3/api/games', json={'submission_id': basketball_id, 'nickname': 'smoke-test', 'rounds': [[{'a': -2, 'b': .1}] * 3] * 3})
     assert response.status_code == 201, response.text
     records[3] = response.json()['id']
     for _ in range(2):
-        assert api.post(f'/api/sessions/{sid}/rounds/3', json={'record_id': records[3]}).status_code == 200
+        assert api.post(f'/api/sessions/{sid}/rounds/3', json={'record_id': records[3], 'proof': basketball_id}).status_code == 200
     result = api.get(f'/api/sessions/{sid}').json()
     assert result['next_round'] == 4 and result['finished_at']
     assert [r['score'] for r in result['results']] == [0, 2, 0]
-    assert not any(e['id'] == sid for e in api.get('/api/rankings').json()['entries'])
+    assert not any(e['nickname'] == 'smoke-test' for e in api.get('/api/rankings').json()['entries'])
     assert api.post(f'/api/sessions/{sid}/register', json={'nickname': '   '}).status_code == 422
     for _ in range(2):
         assert api.post(f'/api/sessions/{sid}/register', json={'nickname': 'smoke-test'}).status_code == 200
     assert api.post(f'/api/sessions/{sid}/register', json={'nickname': 'different'}).status_code == 409
     entries = api.get('/api/rankings').json()['entries']
-    entry = next(e for e in entries if e['id'] == sid)
+    assert all('id' not in entry for entry in entries)
+    entry = next(e for e in entries if e['nickname'] == 'smoke-test')
     assert float(entry['total']) == 66.67 and entry['nickname'] == 'smoke-test'
     print('PASS: static pages, three game APIs, MySQL storage, order enforcement, retry, final results')
 finally:
@@ -52,5 +58,7 @@ finally:
             cursor.execute('DELETE FROM round1_games WHERE id=%s', (records[1],))
         for number, table in [(2, 'round2_rankings'), (3, 'round3_game_results')]:
             if number in records:
+                if number == 2:
+                    cursor.execute('DELETE FROM round2_verified WHERE record_id=%s', (records[number],))
                 cursor.execute(f'DELETE FROM {table} WHERE id=%s', (records[number],))
         db.commit()

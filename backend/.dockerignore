@@ -2,3 +2,8 @@
 **/__pycache__
 **/.pytest_cache
 **/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.log
+**/.git

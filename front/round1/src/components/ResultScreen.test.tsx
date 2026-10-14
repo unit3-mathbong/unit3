@@ -25,7 +25,7 @@ const result: SplitStageResponse = {
 
 describe("ResultScreen", () => {
   it("shows the visitor number, score out of six, stage points and time", () => {
-    render(<ResultScreen result={result} number={37} onRestart={vi.fn()} />);
+    render(<ResultScreen result={result} number={37} gameId="private-bowling-id" onRestart={vi.fn()} />);
 
     expect(screen.getByText("방문객 #37")).toBeInTheDocument();
     expect(screen.getByTestId("score")).toHaveTextContent("5점 / 6");
@@ -38,11 +38,11 @@ describe("ResultScreen", () => {
     const user = userEvent.setup();
     const postMessage = vi.fn();
     vi.spyOn(window, "parent", "get").mockReturnValue({ postMessage } as unknown as Window);
-    render(<ResultScreen result={result} number={37} onRestart={vi.fn()} />);
+    render(<ResultScreen result={result} number={37} gameId="private-bowling-id" onRestart={vi.fn()} />);
 
     await user.click(screen.getByRole("button", { name: "2라운드 야구로 →" }));
     expect(postMessage).toHaveBeenCalledWith(
-      { type: "round-complete", round: 1, recordId: 37, advance: true },
+      { type: "round-complete", round: 1, recordId: 37, proof: "private-bowling-id", advance: true },
       window.location.origin
     );
     vi.restoreAllMocks();
@@ -51,7 +51,7 @@ describe("ResultScreen", () => {
   it("restarts the game", async () => {
     const user = userEvent.setup();
     const onRestart = vi.fn();
-    render(<ResultScreen result={result} number={37} onRestart={onRestart} />);
+    render(<ResultScreen result={result} number={37} gameId="private-bowling-id" onRestart={onRestart} />);
 
     await user.click(screen.getByRole("button", { name: "다시 하기" }));
 

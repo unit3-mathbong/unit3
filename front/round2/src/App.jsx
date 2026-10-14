@@ -141,8 +141,18 @@ function App({ screen: controlledScreen, onScreenChange }) {
   const [nickname, setNickname] = useState(''); const [rankings, setRankings] = useState(demoRankings); const [rankingLoading, setRankingLoading] = useState(false); const [saved, setSaved] = useState(false); const [saveMessage, setSaveMessage] = useState(''); const [completionTime, setCompletionTime] = useState(0);
   const answerRef = useRef(null); const feedbackRef = useRef(null); const gameStartedAtRef = useRef(null);
   const savedRecord = useRef(null);
+  const verifiedGame = useRef(null), submittedAnswers = useRef([]);
+  const [ready, setReady] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const continueLock = useRef(false);
   const [continuing, setContinuing] = useState(false);
+  useEffect(() => {
+    const receive = event => {
+      if (event.origin === location.origin && event.source === window.parent && event.data?.type === 'round-transition-error') setSaveMessage(String(event.data.message));
+    };
+    window.addEventListener('message', receive);
+    return () => window.removeEventListener('message', receive);
+  }, []);
   const [flight, setFlight] = useState(null);
   const throwLock = useRef(false);
   const flightTimer = useRef(null);
@@ -153,23 +163,25 @@ function App({ screen: controlledScreen, onScreenChange }) {
     setContinuing(true);
     try {
       if (!savedRecord.current) {
-        const response = await fetch(`${API_URL}/api/rankings`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ nickname: nickname.trim() || '도전자', score, completion_time_seconds: completionTime }),
+        const response = await fetch(`${API_URL}/api/games/finish`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15000),
+          body: JSON.stringify({ nickname: nickname.trim() || '도전자', game_id: verifiedGame.current, answers: submittedAnswers.current }),
         });
-        if (!response.ok) throw new Error();
-        savedRecord.current = (await response.json()).id;
+        const data = await response.json();
+        if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : `기록 저장 오류 (${response.status})`);
+        savedRecord.current = data.id;
         setSaved(true);
       }
-      window.parent.postMessage({ type: 'round-complete', round: 2, recordId: savedRecord.current, advance: true }, window.location.origin);
-    } catch { setSaveMessage('저장에 실패했어요. 농구 게임으로 버튼을 다시 눌러 주세요.'); }
+      window.parent.postMessage({ type: 'round-complete', round: 2, recordId: savedRecord.current, proof: verifiedGame.current, advance: true }, window.location.origin);
+    } catch (error) { setSaveMessage(`${error.message || '저장에 실패했어요.'} 농구 게임으로 버튼을 다시 눌러 주세요.`); }
     finally { continueLock.current = false; setContinuing(false); }
   };
   const problem = problems[round];
   const go = (next) => { setLocalScreen(next); onScreenChange?.(next); };
   const check = () => {
-    if (throwLock.current || success !== null || !answer || !Number.isSafeInteger(Number(answer)) || Number(answer) <= 0 || answer.length > MAX_ANSWER_DIGITS) return;
+    if (!ready || throwLock.current || success !== null || !answer || !Number.isSafeInteger(Number(answer)) || Number(answer) <= 0 || answer.length > MAX_ANSWER_DIGITS) return;
     throwLock.current = true;
+    submittedAnswers.current[round] = Number(answer);
     const correct = Number(answer) === problem.answer;
     setFlight({ distance: Number(answer), id: round });
     flightTimer.current = setTimeout(() => {
@@ -181,11 +193,13 @@ function App({ screen: controlledScreen, onScreenChange }) {
   const loadRankings = async () => { setRankingLoading(true); try { const response = await fetch(`${API_URL}/api/rankings`); if (!response.ok) throw new Error(); const data = await response.json(); setRankings(data.length ? data : demoRankings); } catch { setRankings(demoRankings); } finally { setRankingLoading(false); } };
   useEffect(() => { if (screen === 'ranking') loadRankings(); }, [screen]);
   /* 게임 화면에 들어올 때마다 새 판을 시작한다. 사이드바로 바로 들어와도 마찬가지. */
-  useEffect(() => { clearTimeout(flightTimer.current); setFlight(null); throwLock.current = false; if (screen !== 'game') return; setProblems(randomProblems()); savedRecord.current = null; gameStartedAtRef.current = Date.now(); setRound(0); setScore(0); setAnswer(''); setSuccess(null); setShowHint(false); setSaved(false); setSaveMessage(''); setCompletionTime(0); }, [screen]);
+  useEffect(() => { clearTimeout(flightTimer.current); setFlight(null); throwLock.current = false; if (screen !== 'game') return; setReady(false); setLoadError(false); submittedAnswers.current=[]; fetch(`${API_URL}/api/games`,{method:'POST'}).then(r=>{if(!r.ok)throw new Error();return r.json();}).then(data=>{verifiedGame.current=data.id;setProblems(data.problems.map(({a,b},i)=>({a,b,answer:Math.hypot(a,b),squareA:a*a,squareB:b*b,level:['WARM-UP','CHALLENGE','ALL-STAR'][i],hint:`${a}² + ${b}²를 계산해 보세요.`})));setReady(true);}).catch(()=>setLoadError(true)); savedRecord.current = null; gameStartedAtRef.current = Date.now(); setRound(0); setScore(0); setAnswer(''); setSuccess(null); setShowHint(false); setSaved(false); setSaveMessage(''); setCompletionTime(0); }, [screen]);
   /* 새 문제가 나오면 입력창으로, 채점이 끝나면 풀이로 포커스를 옮긴다. */
   useEffect(() => { if (screen === 'game' && success === null) answerRef.current?.focus(); }, [screen, round, success]);
   useEffect(() => { if (success !== null) feedbackRef.current?.focus(); }, [success]);
-  const saveRanking = async () => { const cleanName = nickname.trim(); if (!cleanName) { setSaveMessage('이름 또는 별명을 적어 주세요!'); return; } setSaveMessage('저장 중...'); try { const response = await fetch(`${API_URL}/api/rankings`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nickname: cleanName, score, completion_time_seconds: completionTime }) }); if (!response.ok) throw new Error(); const record = await response.json(); savedRecord.current = record.id; window.parent.postMessage({ type: 'round-complete', round: 2, recordId: record.id }, window.location.origin); setSaved(true); setSaveMessage('명예의 전당에 기록했어요!'); await loadRankings(); } catch { setSaveMessage('저장에 실패했어요. 기록하기를 다시 눌러 주세요.'); } };
+  const saveRanking = async () => { const cleanName = nickname.trim(); if (!cleanName) { setSaveMessage('이름 또는 별명을 적어 주세요!'); return; } setSaveMessage('저장 중...'); try { const response = await fetch(`${API_URL}/api/games/finish`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nickname: cleanName, game_id: verifiedGame.current, answers: submittedAnswers.current }) }); if (!response.ok) throw new Error(); const record = await response.json(); savedRecord.current = record.id; window.parent.postMessage({ type: 'round-complete', round: 2, recordId: record.id, proof: verifiedGame.current }, window.location.origin); setSaved(true); setSaveMessage('명예의 전당에 기록했어요!'); await loadRankings(); } catch { setSaveMessage('저장에 실패했어요. 기록하기를 다시 눌러 주세요.'); } };
+
+  if (screen === 'game' && !ready) return <main className="page"><p>{loadError?'문제를 불러오지 못했어요.':'문제를 준비하고 있어요...'}</p>{loadError&&<button onClick={()=>location.reload()}>다시 불러오기</button>}</main>;
 
   if (screen === 'intro') return <main className="page intro-page"><section className="hero-card"><div className="hero-badge"><BallIcon /> SPORTS MATH <BallIcon /></div><p className="hero-kicker">SM BASEBALL FIELD TRIP</p><h1><span>야구 편</span>대각선 송구 작전</h1><p className="hero-description">야구장 속 가장 빠른 길을 찾으며<br />피타고라스의 정리를 배워보자!</p><div className="hero-scene"><div className="hero-field" aria-hidden="true" /><div className="hero-bat" aria-hidden="true" /><div className="hero-baseball" aria-hidden="true" /></div><button className="pixel-button primary" onClick={() => go('lesson')}>작전 회의 시작하기 <span>→</span></button><p className="hero-footnote">초등 고학년부터 중학생까지 · 약 5분</p></section></main>;
 
