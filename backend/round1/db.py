@@ -106,7 +106,7 @@ def ranking(game_id: int) -> tuple[int, list[dict]]:
         return rank, list(cursor.fetchall())
 
 
-def save_bowl(game_id, turn, position, fallen, ball_points, points, duration, finished):
+def save_bowl(game_id, turn, aim, correct, outcome, ball_points, points, duration, finished):
     with connect() as connection:
         connection.begin()
         try:
@@ -114,7 +114,7 @@ def save_bowl(game_id, turn, position, fallen, ball_points, points, duration, fi
                 cursor.execute(
                     "INSERT INTO round1_attempts (game_id, stage, attempt_no, problem_code, answer, correct, outcome, created_at)"
                     " VALUES (%s, 'split', %s, 'BOWL40', %s, %s, %s, %s)",
-                    (game_id, turn, position, fallen == 10, f'pins_{fallen}', _now()),
+                    (game_id, turn, aim, correct, outcome, _now()),
                 )
                 if finished:
                     cursor.execute(

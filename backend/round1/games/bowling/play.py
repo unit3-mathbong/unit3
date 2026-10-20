@@ -1,5 +1,6 @@
 """Straight throws with deterministic pin-to-pin collisions, in centimetres."""
 import math
+import random
 
 PINS = tuple(
     {"id": row * (row + 1) // 2 + column + 1,
@@ -8,17 +9,44 @@ PINS = tuple(
 )
 
 
-def simulate(ball_x: int, diameter: float) -> dict:
+ALL_PINS = [pin['id'] for pin in PINS]
+START_X = 53
+ARROW_RATIO = 5
+ARROW_Y = PINS[-1]['y'] / ARROW_RATIO
+SPARE_PINS = (7, 8, 9, 10)
+SPARE_POINTS = 10
+PLAY_BALL_SCALE = .825
+PLAY_BALL_VISUAL_SCALE = .9375
+
+
+def new_racks(rng: random.Random | None = None) -> list[list[int]]:
+    rng = rng or random.Random()
+    return [list(ALL_PINS), *([pin] for pin in rng.sample(SPARE_PINS, 2))]
+
+
+def back_row_x(aim: int) -> float:
+    return START_X + ARROW_RATIO * aim
+
+
+def throw_points(rack: list[int], fallen: list[int]) -> int:
+    return len(fallen) if len(rack) == len(PINS) else SPARE_POINTS * len(fallen)
+
+
+def simulate(aim: int, diameter: float, standing: list[int] | None = None) -> dict:
     """Fixed-step disc impulses on the floor; perspective is rendering only.
 
     Pins tip after an impact impulse, but remain collidable while sliding.
     This is a planar arcade model, not a full 3D rigid-body simulation.
     """
     dt = 1 / 120
-    gutter = ball_x - diameter / 2 < 0 or ball_x + diameter / 2 > 105
-    bodies = [dict(id=0, x=float(ball_x), y=0., vx=0., vy=105., r=diameter / 2,
+    standing = ALL_PINS if standing is None else standing
+    landing = back_row_x(aim)
+    gutter = landing - diameter / 2 < 0 or landing + diameter / 2 > 105
+    # Equal drag on both velocity components preserves the aim slope until impact.
+    bodies = [dict(id=0, x=float(START_X), y=0., vx=105. * aim / ARROW_Y, vy=105., r=diameter / 2,
                    mass=6., fallen=False, tilt=0., angle=0.)]
-    bodies += [dict(**pin, vx=0., vy=0., r=6., mass=1., fallen=False, tilt=0., angle=0.) for pin in PINS]
+    bodies += [dict(**pin, vx=0., vy=0., r=6., mass=1., fallen=False, tilt=0., angle=0.)
+               for pin in PINS if pin['id'] in standing]
     frames = []
     contacts = []
     for step in range(481):
@@ -72,7 +100,8 @@ def simulate(ball_x: int, diameter: float) -> dict:
             body['y'] += y
         for a, b, impulse, nx, ny in impacts:
             for body, sign in ((a, -1), (b, 1)):
-                if body['id'] and not body['fallen'] and impulse > 7:
+                # Small balls can tip the last pin through a weaker chain impact.
+                if body['id'] and not body['fallen'] and impulse > 3:
                     body['fallen'] = True
                     body['angle'] = math.atan2(sign * nx, sign * ny)
                     contacts.append({"pin": body['id'], "from": b['id'] if body is a else a['id'], "t": round((step + 1) * dt, 4)})
@@ -80,5 +109,5 @@ def simulate(ball_x: int, diameter: float) -> dict:
             "frames": frames, "contacts": contacts, "duration": 4., "gutter": gutter}
 
 
-def throw(ball_x: int, diameter: float) -> list[int]:
-    return simulate(ball_x, diameter)['fallen']
+def throw(aim: int, diameter: float, standing: list[int] | None = None) -> list[int]:
+    return simulate(aim, diameter, standing)['fallen']
