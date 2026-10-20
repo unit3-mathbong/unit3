@@ -10,22 +10,32 @@ export function NumberAnswerForm({
   disabled,
 }: NumberAnswerFormProps) {
   const [value, setValue] = useState("");
+  const [error, setError] = useState("");
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    if (disabled) return;
     const parsed = Number(value);
-    if (value.trim() === "" || Number.isNaN(parsed)) return;
+    if (value.trim() === "") return;
+    if (!Number.isFinite(parsed) || parsed <= -1000 || parsed >= 1000) {
+      setError("-1000보다 크고 1000보다 작은 숫자를 입력해 주세요.");
+      return;
+    }
+    setError("");
     onSubmit(parsed);
     setValue("");
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex gap-2">
+    <form onSubmit={handleSubmit} className="flex flex-wrap gap-2">
       <input
         type="number"
+        step="any"
         inputMode="decimal"
         value={value}
-        onChange={(e) => setValue(e.target.value)}
+        onChange={(e) => { setValue(e.target.value); setError(""); }}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? "answer-error" : undefined}
         disabled={disabled}
         aria-label="답 입력"
         className="min-w-0 flex-1 rounded border-2 border-slate-800 bg-white px-4 py-3 text-lg text-slate-900"
@@ -37,6 +47,7 @@ export function NumberAnswerForm({
       >
         확인
       </button>
+      {error && <p id="answer-error" role="alert" className="w-full text-sm text-red-700">{error}</p>}
     </form>
   );
 }

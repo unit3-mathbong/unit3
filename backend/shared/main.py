@@ -27,11 +27,13 @@ app = FastAPI(title="Math tournament", lifespan=lifespan)
 def connect():
     return pymysql.connect(host=os.environ['MYSQL_HOST'], user=os.environ['MYSQL_USER'],
                            password=os.environ['MYSQL_PASSWORD'], database=os.environ['MYSQL_DATABASE'],
-                           charset='utf8mb4', cursorclass=pymysql.cursors.DictCursor)
+                           charset='utf8mb4', cursorclass=pymysql.cursors.DictCursor,
+                           connect_timeout=5, read_timeout=15, write_timeout=15)
 
 
 class Result(BaseModel):
     record_id: int = Field(gt=0)
+    proof: str = Field(min_length=16, max_length=2048)
 
 
 install(app, connect)
@@ -41,7 +43,7 @@ install(app, connect)
 def rankings():
     with connect() as db, db.cursor() as cursor:
         cursor.execute('''
-            SELECT s.id, g.nickname, r1.score AS bowling, r2.score AS baseball,
+            SELECT g.nickname, r1.score AS bowling, r2.score AS baseball,
                    r3.score AS basketball, s.finished_at,
                    ROUND((r1.score / 6 + r2.score / 3 + r3.score / 1050) * 100, 2) AS total
             FROM game_sessions s
@@ -63,7 +65,7 @@ class Registration(BaseModel):
 @app.post('/api/sessions/{session_id}/register')
 def register(session_id: str, payload: Registration):
     nickname = payload.nickname.strip()
-    if not nickname:
+    if not nickname or not nickname.isprintable():
         raise HTTPException(422, '이름을 입력해 주세요.')
     with connect() as db, db.cursor() as cursor:
         cursor.execute('SELECT next_round FROM game_sessions WHERE id=%s FOR UPDATE', (session_id,))
@@ -125,6 +127,20 @@ def finish(session_id: str, round_no: int, result: Result):
             return {'ok': True}
         if current['next_round'] != round_no:
             raise HTTPException(409, '이전 라운드를 먼저 완료해 주세요.')
+        if round_no == 1:
+            cursor.execute('SELECT public_id FROM round1_games WHERE id=%s', (result.record_id,))
+            owned = cursor.fetchone()
+            if not owned or owned['public_id'] != result.proof:
+                raise HTTPException(403, '경기 확인 값이 일치하지 않습니다.')
+        elif round_no == 3:
+            cursor.execute('SELECT submission_id FROM round3_game_results WHERE id=%s', (result.record_id,))
+            owned = cursor.fetchone()
+            if not owned or owned['submission_id'] != result.proof:
+                raise HTTPException(403, '경기 확인 값이 일치하지 않습니다.')
+        else:
+            cursor.execute('SELECT id FROM round2_verified WHERE record_id=%s AND id=%s', (result.record_id, result.proof))
+            if not cursor.fetchone():
+                raise HTTPException(403, '경기 확인 값이 일치하지 않습니다.')
         cursor.execute(queries[round_no], (result.record_id,))
         record = cursor.fetchone()
         if not record:

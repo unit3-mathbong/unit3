@@ -16,10 +16,10 @@ BALL_STD, BALL_BIG, BALL_SMALL = BALL_PROBLEMS
 
 # games 사용값 § plan.md 6.5 정답표
 KNOWN_AIM_POINTS = {
-    (5, "left"): {BALL_STD: 69.9, BALL_BIG: 71.5, BALL_SMALL: 66.5},
-    (5, "right"): {BALL_STD: 36.1, BALL_BIG: 34.5, BALL_SMALL: 39.5},
-    (8, "right"): {BALL_STD: 20.1, BALL_BIG: 18.5, BALL_SMALL: 23.5},
-    (9, "left"): {BALL_STD: 84.9, BALL_BIG: 86.5, BALL_SMALL: 81.5},
+    (5, "left"): {BALL_STD: 69, BALL_BIG: 71, BALL_SMALL: 67},
+    (5, "right"): {BALL_STD: 37, BALL_BIG: 35, BALL_SMALL: 39},
+    (8, "right"): {BALL_STD: 21, BALL_BIG: 19, BALL_SMALL: 23},
+    (9, "left"): {BALL_STD: 84, BALL_BIG: 86, BALL_SMALL: 82},
 }
 
 
@@ -104,14 +104,14 @@ def problem_for(target: int, direction: str, ball) -> SplitProblem:
 
 
 def test_exact_aim_point_is_a_spare():
-    problem = problem_for(5, "right", BALL_BIG)  # 정답 34.5
+    problem = problem_for(5, "right", BALL_BIG)  # 정답 35
 
     assert throw_outcome(problem, aim_point(problem)) == "spare"
 
 
 def test_ball_touching_the_wrong_side_of_the_pin():
-    problem = problem_for(5, "right", BALL_BIG)  # 핀 53, 오프셋 18.5
-    wrong_side = PINS[5] + 18.5
+    problem = problem_for(5, "right", BALL_BIG)  # 핀 53, 오프셋 19
+    wrong_side = PINS[5] + 18
 
     assert throw_outcome(problem, wrong_side) == "wrong_side"
 
@@ -137,7 +137,7 @@ def test_ball_leaving_the_lane_is_a_gutter():
 
 
 def test_gutter_is_checked_before_the_pin_geometry():
-    problem = problem_for(8, "right", BALL_BIG)  # 정답 18.5, 공 반지름 12.5
+    problem = problem_for(8, "right", BALL_BIG)  # 정답 19, 공 반지름 12.5
 
     assert throw_outcome(problem, 0) == "gutter"
 

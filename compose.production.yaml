@@ -1,0 +1,13 @@
+services:
+  db:
+    restart: unless-stopped
+  round1:
+    restart: unless-stopped
+  round2:
+    restart: unless-stopped
+  round3:
+    restart: unless-stopped
+  shared:
+    restart: unless-stopped
+  front:
+    restart: unless-stopped

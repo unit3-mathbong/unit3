@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Outcome, SplitProblem, SplitStageResponse } from "../types";
-import { knockedPins } from "../lane";
+import { knockedPins, PIN_POSITIONS } from "../lane";
 import { LaneView, ROLL_MS } from "./LaneView";
 import { AttemptCounter } from "./AttemptCounter";
 import { NumberAnswerForm } from "./NumberAnswerForm";
@@ -37,7 +37,8 @@ function fallenPins(problem: SplitProblem, outcome: Outcome, answer: number): nu
   return knockedPins(
     problem.pins.filter((pin) => pin !== problem.target),
     answer,
-    problem.ball_diameter
+    problem.ball_diameter,
+    problem.pin_shift ?? 0
   );
 }
 
@@ -56,6 +57,8 @@ export function SplitScreen({
   // 투구 하나당 한 번만 처리하기 위한 가드. ref라서 transitionend가 여러 번(속성마다) +
   // 폴백 타이머까지 겹쳐 불려도 handleBallArrived의 결과는 그대로다.
   const handledRef = useRef({ throw: false, demo: false });
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
   useEffect(() => {
     setArrived(false);
@@ -99,7 +102,7 @@ export function SplitScreen({
     if (demo) {
       if (handledRef.current.demo) return;
       handledRef.current.demo = true;
-      onThrowShown();
+      timers.current.push(setTimeout(onThrowShown, 1000));
       return;
     }
     if (handledRef.current.throw) return;
@@ -107,11 +110,11 @@ export function SplitScreen({
     setArrived(true);
     if (lastThrow.stage !== "finished") return;
     if (lastThrow.correct) {
-      onThrowShown();
+      timers.current.push(setTimeout(onThrowShown, 1000));
       return;
     }
     // 틀린 채로 끝났으면: 이번 결과 문구를 잠깐 보여준 뒤 정답 위치로 한 번 더 굴린다
-    setTimeout(() => setDemo(true), WRONG_RESULT_DISPLAY_MS);
+    timers.current.push(setTimeout(() => setDemo(true), WRONG_RESULT_DISPLAY_MS));
   }
 
   // returned면 공은 출발선(null), 핀은 다시 선 상태 — 다음 시도를 같은 조건에서 시작한다
@@ -136,11 +139,18 @@ export function SplitScreen({
         onBallArrived={handleBallArrived}
       />
       <p className="max-w-2xl text-lg">{problem.question}</p>
+      <section className="bowling-coach" aria-label="스페어 작전판">
+        <strong>스페어 작전: {problem.direction === "left" ? "왼쪽" : "오른쪽"}으로 핀 보내기</strong>
+        <p>① 공 반지름 {problem.ball_diameter / 2} + 핀 반지름 6 = 간격 {problem.ball_diameter / 2 + 6}cm</p>
+        <p>② 목표 핀 위치 {PIN_POSITIONS[problem.target] + (problem.pin_shift ?? 0)}cm에서
+          {problem.direction === "left" ? " 간격을 더해요 (+)" : " 간격을 빼요 (-)"}.</p>
+        <p>공 중심 = {PIN_POSITIONS[problem.target] + (problem.pin_shift ?? 0)} {problem.direction === "left" ? "+" : "−"} {problem.ball_diameter / 2 + 6} = ? cm</p>
+      </section>
       <AttemptCounter attemptsUsed={attemptsUsed} />
       <div className="w-72">
         <NumberAnswerForm
           onSubmit={onSubmit}
-          disabled={submitting || (lastThrow !== null && !arrived) || lastThrow?.stage === "finished"}
+          disabled={submitting || (lastThrow !== null && !returned) || lastThrow?.stage === "finished"}
         />
       </div>
       {arrived && lastThrow && (

@@ -1,8 +1,10 @@
 import type { SplitStageResponse } from "../types";
+import { useEffect, useState } from "react";
 
 interface ResultScreenProps {
   result: SplitStageResponse;
   number: number;
+  gameId: string;
   onRestart: () => void;
 }
 
@@ -11,7 +13,25 @@ function formatDuration(ms: number): string {
   return `${Math.floor(seconds / 60)}분 ${seconds % 60}초`;
 }
 
-export function ResultScreen({ result, number }: ResultScreenProps) {
+export function ResultScreen({ result, number, gameId, onRestart }: ResultScreenProps) {
+  const embedded = window.parent !== window;
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const receive = (event: MessageEvent) => {
+      if (event.origin === location.origin && event.source === window.parent && event.data?.type === 'round-transition-error') setError(String(event.data.message));
+    };
+    window.addEventListener('message', receive);
+    return () => window.removeEventListener('message', receive);
+  }, []);
+
+  function handleContinue() {
+    setError('');
+    window.parent.postMessage(
+      { type: "round-complete", round: 1, recordId: number, proof: gameId, advance: true },
+      window.location.origin
+    );
+  }
+
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-8 text-center">
       <p className="text-sm text-slate-300">방문객 #{number}</p>
@@ -26,7 +46,15 @@ export function ResultScreen({ result, number }: ResultScreenProps) {
       <p className="max-w-xl text-sm">{result.explanation}</p>
 
 
-      <p>상단의 2라운드 야구 버튼을 눌러 계속 진행하세요.</p>
+      <button
+        type="button"
+        className="rounded bg-blue-600 px-6 py-3 text-lg font-semibold"
+        onClick={embedded ? handleContinue : onRestart}
+      >
+        {embedded ? "2라운드 야구로 →" : "다시 하기"}
+      </button>
+      {embedded && <p>버튼을 누르면 기록을 저장하고 다음 라운드로 이동해요.</p>}
+      {error && <p role="alert">{error}</p>}
     </div>
   );
 }

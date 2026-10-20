@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { LaneView } from "./LaneView";
-import { cmToPct } from "../lane";
+import { BALL_START_TOP_PCT, LANE_WIDTH_CM, PIN_POSITIONS, cmToPct, laneWidthPct } from "../lane";
 
 const base = {
   pins: [5, 10],
@@ -22,7 +22,7 @@ describe("LaneView", () => {
   it("parks the ball at the start line before a throw", () => {
     render(<LaneView {...base} ballX={null} />);
 
-    expect(screen.getByAltText("볼링공")).toHaveStyle({ left: "50%" });
+    expect(screen.getByAltText("볼링공")).toHaveStyle({ left: `${cmToPct(LANE_WIDTH_CM / 2, BALL_START_TOP_PCT)}%` });
   });
 
   it("draws the direction arrow on the side the pin must fly to", () => {
@@ -42,8 +42,37 @@ describe("LaneView", () => {
     const onBallArrived = vi.fn();
     render(<LaneView {...base} ballX={34.5} onBallArrived={onBallArrived} />);
 
-    fireEvent.transitionEnd(screen.getByAltText("볼링공"));
+    fireEvent.transitionEnd(screen.getByAltText("볼링공"), { propertyName: "top" });
 
     expect(onBallArrived).toHaveBeenCalled();
+  });
+
+  it("places even a rear-numbered target in front of secondary pins", () => {
+    render(<LaneView {...base} target={10} pinShift={-3} ballX={80} />);
+    expect(screen.getByTestId("pin-10")).toHaveStyle({
+      left: `${cmToPct(PIN_POSITIONS[10] - 3, 72)}%`,
+      top: "72%",
+    });
+    expect(screen.getByAltText("볼링공")).toHaveStyle({
+      left: `${cmToPct(80, 72)}%`,
+      top: "72%",
+      width: `${base.ballDiameter / LANE_WIDTH_CM * laneWidthPct(72)}%`,
+    });
+    expect(screen.getByTestId("pin-5")).toHaveStyle({ top: "67%" });
+  });
+
+  it("shrinks the ball on approach and ignores return transitions", () => {
+    const onBallArrived = vi.fn();
+    const { rerender } = render(<LaneView {...base} ballX={null} onBallArrived={onBallArrived} />);
+    const ball = screen.getByAltText("볼링공");
+    const startWidth = parseFloat(ball.style.width);
+    fireEvent.transitionEnd(ball, { propertyName: "top" });
+    expect(onBallArrived).not.toHaveBeenCalled();
+    rerender(<LaneView {...base} ballX={34.5} onBallArrived={onBallArrived} />);
+    expect(parseFloat(ball.style.width)).toBeLessThan(startWidth);
+    fireEvent.transitionEnd(ball, { propertyName: "width" });
+    expect(onBallArrived).not.toHaveBeenCalled();
+    fireEvent.transitionEnd(ball, { propertyName: "top" });
+    expect(onBallArrived).toHaveBeenCalledTimes(1);
   });
 });

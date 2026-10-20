@@ -67,6 +67,22 @@ db/schema.sql  공통 MySQL 스키마
 같은 주소의 iframe으로 화면을 분리하여 각 게임의 전역 CSS와 레이아웃을 유지합니다.
 API는 `/round1/api/`, `/round2/api/`, `/round3/api/`로 구분하고 `/api/sessions`에서 전체 진행을 관리합니다.
 
+## Unit 3 VM 배포
+
+VM의 `~/integrated-game`에서 실행합니다. VM 전용 `.env`는 웹 루트 밖에 두며 `PORT=8080`을 사용합니다.
+
+```sh
+docker compose -f compose.yaml -f compose.production.yaml up --build -d
+docker compose -f compose.yaml -f compose.production.yaml ps
+docker compose exec -T shared python smoke_test.py
+```
+
+공개 주소: https://unit3.bssmbc.com
+
+프론트는 `0.0.0.0:8080`에서 HTTP를 제공하고 HTTPS는 앞단 중계에서 처리합니다.
+운영 설정은 컨테이너를 `unless-stopped` 정책으로 재시작합니다.
+관리자 키는 VM `.env`의 `ADMIN_TOKEN`이며 Git이나 웹 공개 폴더에 넣지 않습니다.
+
 ## DB
 
 MySQL 하나의 `math_games` 데이터베이스를 사용합니다.

@@ -19,12 +19,14 @@ let completed = false;
 let sessionId = sessionStorage.getItem('math-session');
 let round = 1;
 let recordId = null;
+let recordProof = null;
 async function api(path, body) {
-  const response = await fetch(`/api${path}`, body === undefined ? {} : {
+  const response = await fetch(`/api${path}`, body === undefined ? {signal: AbortSignal.timeout(15000)} : {
+    signal: AbortSignal.timeout(15000),
     method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
   });
   const data = await response.json();
-  if (!response.ok) throw new Error(data.detail || '서버에 연결할 수 없습니다.');
+  if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : '요청 정보를 확인하지 못했어요. 다시 시도해 주세요.');
   return data;
 }
 async function show() {
@@ -49,7 +51,11 @@ async function show() {
     welcome.querySelectorAll('p')[1].textContent = '각 게임의 원래 점수 기준으로 기록했습니다.';
     start.textContent = '메인으로 나가기';
     document.querySelector('#progress').textContent = '전체 라운드 완료';
-    if (enteringResults) await explain('finish');
+    if (enteringResults) {
+      await explain('finish');
+      registrationScreen.scrollIntoView({block:'start'});
+      document.querySelector(session.registration ? '#finish-home' : '#final-nickname').focus({preventScroll:true});
+    }
     return;
   }
   welcome.hidden = true;
@@ -59,7 +65,8 @@ async function show() {
   game.src = 'about:blank';
   await explain(`round${round}`);
   game.src = `/round${round}/`;
-  game.focus();
+  window.scrollTo({top:0,behavior:'instant'});
+  game.focus({preventScroll:true});
 }
 start.onclick = async () => {
   if (completed) { goHome(); return; }
@@ -73,7 +80,9 @@ start.onclick = async () => {
 };
 window.addEventListener('message', event => {
   if (event.origin !== location.origin || event.source !== game.contentWindow || event.data?.type !== 'round-complete' || event.data.round !== round) return;
+  const sameRecord = recordId === event.data.recordId;
   recordId = event.data.recordId;
+  recordProof = typeof event.data.proof === 'string' ? event.data.proof : sameRecord ? recordProof : null;
   next.textContent = round === 3 ? '전체 결과 · 랭킹 등록 →' : `${round + 1}라운드 ${names[round]} →`;
   next.hidden = false;
   if (event.data.advance === true && !next.disabled) next.click();
@@ -81,9 +90,15 @@ window.addEventListener('message', event => {
 next.onclick = async () => {
   next.disabled = true;
   try {
-    await api(`/sessions/${sessionId}/rounds/${round}`, {record_id: recordId});
+    await api(`/sessions/${sessionId}/rounds/${round}`, {record_id: recordId, proof: recordProof});
     await show();
-  } catch (error) { status.textContent = `${error.message} 다시 눌러 재시도할 수 있습니다.`; }
+  } catch (error) {
+    status.textContent = `${error.message} 상단의 다음 라운드 버튼을 눌러 재시도할 수 있습니다.`;
+    game.contentWindow?.postMessage({type:'round-transition-error', message:status.textContent}, location.origin);
+    status.setAttribute('role','alert');
+    status.scrollIntoView({block:'center'});
+    next.focus({preventScroll:true});
+  }
   finally { next.disabled = false; }
 };
 function goHome() {

@@ -26,7 +26,7 @@ beforeEach(() => {
 
 async function startGame(user: ReturnType<typeof userEvent.setup>) {
   render(<App />);
-  await user.click(screen.getByRole("button", { name: "시작하기" }));
+  await user.click(screen.getByRole("button", { name: "이해했어요 · 볼링 시작" }));
 }
 
 describe("App", () => {

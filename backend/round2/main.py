@@ -1,4 +1,8 @@
 import os
+import json
+import random
+from uuid import uuid4
+from contextlib import asynccontextmanager
 from contextlib import contextmanager
 
 import pymysql
@@ -6,7 +10,16 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-app = FastAPI(title="SM Baseball API")
+@asynccontextmanager
+async def lifespan(app):
+    with get_connection() as connection, connection.cursor() as cursor:
+        cursor.execute('''CREATE TABLE IF NOT EXISTS round2_verified (
+            id CHAR(36) PRIMARY KEY, problems JSON NOT NULL, answers JSON NULL,
+            started_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, record_id BIGINT NULL)''')
+    yield
+
+
+app = FastAPI(title="SM Baseball API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -20,6 +33,46 @@ class RankingCreate(BaseModel):
     nickname: str = Field(min_length=1, max_length=12)
     score: int = Field(ge=0, le=3)
     completion_time_seconds: int = Field(ge=0, le=36000)
+
+
+class VerifiedResult(BaseModel):
+    game_id: str = Field(min_length=36, max_length=36)
+    answers: list[int] = Field(min_length=3, max_length=3)
+    nickname: str = Field(default='도전자', min_length=1, max_length=12)
+
+
+@app.post('/api/games')
+def start_verified():
+    problems = random.SystemRandom().sample([[3,4,5],[5,12,13],[8,15,17],[7,24,25],[9,12,15],[6,8,10],[9,40,41],[12,16,20],[20,21,29],[12,35,37]], 3)
+    game_id = str(uuid4())
+    with get_connection() as connection, connection.cursor() as cursor:
+        cursor.execute('INSERT INTO round2_verified (id,problems) VALUES (%s,%s)', (game_id,json.dumps(problems)))
+    return {'id':game_id,'problems':[{'a':a,'b':b} for a,b,_ in problems]}
+
+
+@app.post('/api/games/finish', status_code=201)
+def finish_verified(payload: VerifiedResult):
+    with get_connection() as connection:
+        connection.begin()
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute('SELECT *, TIMESTAMPDIFF(SECOND,started_at,CURRENT_TIMESTAMP) elapsed FROM round2_verified WHERE id=%s FOR UPDATE',(payload.game_id,))
+                game=cursor.fetchone()
+                if not game:
+                    raise HTTPException(404,'경기를 찾을 수 없습니다.')
+                if game['record_id']:
+                    if json.loads(game['answers']) != payload.answers:
+                        raise HTTPException(409,'이미 저장된 경기입니다.')
+                    return {'id':game['record_id']}
+                score=sum(answer==problem[2] for answer,problem in zip(payload.answers,json.loads(game['problems'])))
+                cursor.execute('INSERT INTO round2_rankings (nickname,score,completion_time_seconds) VALUES (%s,%s,%s)',(payload.nickname.strip() or '도전자',score,min(36000,max(0,game['elapsed']))))
+                record_id=cursor.lastrowid
+                cursor.execute('UPDATE round2_verified SET answers=%s,record_id=%s WHERE id=%s',(json.dumps(payload.answers),record_id,payload.game_id))
+            connection.commit()
+            return {'id':record_id,'score':score}
+        except Exception:
+            connection.rollback()
+            raise
 
 
 @contextmanager
@@ -68,6 +121,7 @@ def get_rankings():
 
 @app.post("/api/rankings", status_code=201)
 def create_ranking(ranking: RankingCreate):
+    raise HTTPException(410, '서버에서 발급한 경기로 기록을 제출해 주세요.')
     try:
         with get_connection() as connection:
             with connection.cursor() as cursor:

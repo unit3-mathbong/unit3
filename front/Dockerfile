@@ -3,6 +3,7 @@ WORKDIR /build
 COPY round1 ./round1
 COPY round2 ./round2
 COPY round3 ./round3
+COPY shared ./shared
 RUN cd round1 && npm ci --include=optional && npm run build -- --base=/round1/
 RUN cd round2 && npm ci --include=optional && npm run build
 RUN cd round3 && npm ci --include=optional && npm run build -- --base=/round3/

@@ -29,7 +29,8 @@
 .mission-progress b.now{background:var(--orange)}
 
 /* 틀렸을 때 내가 쓴 답을 같이 보여 줘야 어디서 어긋났는지 알 수 있다. */
-.given-answer{margin:4px 0 10px;font-size:16px;color:#7c5a52}
+.game-layout>*{min-width:0}
+.given-answer{margin:4px 0 10px;font-size:16px;color:#7c5a52;overflow-wrap:anywhere}
 .given-answer b{background:#ffe1da;border:2px solid var(--red);padding:2px 7px;color:var(--red)}
 
 .retry-button{width:100%;margin-bottom:10px}
@@ -109,3 +110,20 @@
 .hero-field{position:absolute;z-index:1;left:50%;bottom:-88px;width:250px;height:250px;transform:translateX(-50%) rotate(45deg);background:linear-gradient(135deg,#d89c64,#bf7949);border:7px solid #a55e39;box-shadow:0 0 0 12px #f0d99d,0 0 0 20px #4a994b}.hero-field:before{content:"";position:absolute;inset:29px;border:3px solid #fff4ca}.hero-base{position:absolute;width:19px;height:19px;background:#fffdf4;border:2px solid #d4b76d;box-shadow:0 2px 0 #9d7c42}.base-one{right:12px;top:calc(50% - 10px)}.base-two{top:12px;left:calc(50% - 10px)}.base-three{left:12px;top:calc(50% - 10px)}
 .hero-bat{z-index:4;left:39%;bottom:22px;width:28px;height:151px;background:linear-gradient(90deg,#743817 0 13%,#c98037 13% 36%,#f1c574 51%,#c37933 78%,#6e3518 100%);border:3px solid #4c291a;border-radius:16px 16px 9px 9px;transform:rotate(-32deg);box-shadow:7px 7px 0 #315e45}.hero-bat:before{content:"";position:absolute;left:5px;right:5px;top:18px;height:55px;border-left:2px solid #fff5c7;border-right:2px solid #8a421d;opacity:.8}.hero-bat:after{left:5px;bottom:-28px;width:13px;height:34px;background:#413128;border-color:#201f1c}
 .hero-baseball{z-index:5;left:58%;top:38px;width:48px;height:48px;border:3px solid #c94d46;background:radial-gradient(circle at 35% 28%,#fff 0 12%,#fff9e8 13% 65%,#e9d8bc 100%);box-shadow:6px 7px 0 #315e45;animation:ball-arc 2.6s ease-in-out infinite}.hero-baseball:before,.hero-baseball:after{top:8px;width:13px;height:27px;border-color:#ca5149}.hero-baseball:before{left:4px}.hero-baseball:after{right:4px}@keyframes ball-arc{50%{transform:translate(8px,-12px) rotate(12deg)}}
+.throw-trail{fill:none;stroke:#fffbea;stroke-width:5;stroke-dasharray:7 9;opacity:.8}
+.field-verdict{position:absolute;left:35%;top:55%;padding:8px 18px;border:3px solid #193d57;background:#fffbea;color:#193d57;font-size:clamp(24px,5vw,42px);font-weight:900;box-shadow:5px 5px #193d57;animation:verdict-arrive .35s ease-out;pointer-events:none}
+.field-verdict.out{background:#54cc52}.field-verdict.safe{background:#ffba69}
+.catch-celebrate{animation:catch-jump .55s ease-out 2}
+@keyframes verdict-arrive{from{opacity:0;transform:scale(.5) rotate(-12deg)}to{opacity:1;transform:scale(1) rotate(0)}}
+@keyframes catch-jump{0%,100%{translate:0 0}50%{translate:0 -14px}}
+@media(prefers-reduced-motion:reduce){.field-verdict,.catch-celebrate{animation:none}}
+.clean-field .field-verdict{z-index:12;white-space:nowrap}
+.throw-layer{position:absolute;inset:0;width:100%;height:100%;z-index:9;overflow:visible;pointer-events:none}
+.is-throwing .route-map{opacity:.28;transition:opacity .2s}
+.is-throwing .player-you .arm-right{transform-origin:top center;animation:throw-arm .45s ease-out}
+.is-throwing .player-you .pixel-person{animation:throw-lean .45s ease-out}
+.catch-ring{transform-box:fill-box;transform-origin:center;animation:catch-flash .45s ease-out both}
+@keyframes throw-arm{0%{transform:rotate(-140deg)}65%{transform:rotate(60deg)}100%{transform:rotate(-21deg)}}
+@keyframes throw-lean{40%{transform:rotate(-12deg) translateX(-5px)}80%{transform:rotate(10deg) translateX(5px)}}
+@keyframes catch-flash{from{opacity:1;transform:scale(.4)}to{opacity:0;transform:scale(2)}}
+@media(prefers-reduced-motion:reduce){.is-throwing .player-you .arm-right,.is-throwing .player-you .pixel-person,.catch-ring{animation:none}.catch-ring{display:none}}

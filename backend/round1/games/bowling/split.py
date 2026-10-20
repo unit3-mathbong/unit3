@@ -5,7 +5,7 @@ from typing import Literal
 from games.bowling.circle import BallProblem
 from games.bowling.common import AnswerResult, is_close
 
-PI = 3.14
+PI = 3
 
 PIN_DIAMETER = 12
 PIN_RADIUS = PIN_DIAMETER // 2
