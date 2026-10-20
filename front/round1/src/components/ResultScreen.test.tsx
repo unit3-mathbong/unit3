@@ -12,14 +12,14 @@ const result: SplitStageResponse = {
   outcome: "spare",
   stage: "finished",
   answer: 34.5,
-  ball_points: 3,
-  split_points: 2,
-  score: 5,
+  ball_points: 10,
+  split_points: 20,
+  score: 30,
   duration_ms: 102_000,
   rank: 3,
   top: [
     { number: 12, score: 6, duration_ms: 58_000 },
-    { number: 37, score: 5, duration_ms: 102_000 },
+    { number: 37, score: 30, duration_ms: 102_000 },
   ],
 };
 
@@ -28,8 +28,8 @@ describe("ResultScreen", () => {
     render(<ResultScreen result={result} number={37} gameId="private-bowling-id" onRestart={vi.fn()} />);
 
     expect(screen.getByText("방문객 #37")).toBeInTheDocument();
-    expect(screen.getByTestId("score")).toHaveTextContent("5점 / 6");
-    expect(screen.getByText("1단계 3점 · 2단계 2점")).toBeInTheDocument();
+    expect(screen.getByTestId("score")).toHaveTextContent("30점 / 40");
+    expect(screen.getByText("공 크기 10점 · 볼링 투구 20점")).toBeInTheDocument();
     expect(screen.getByText("1분 42초")).toBeInTheDocument();
     expect(screen.getByText("1라운드 볼링 완료!")).toBeInTheDocument();
   });

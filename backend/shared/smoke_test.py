@@ -14,10 +14,14 @@ try:
     assert api.post(f'/api/sessions/{sid}/rounds/2', json={'record_id': 1, 'proof': 'invalid-proof-value'}).status_code == 409
     game = api.post('/round1/api/games').json()
     records[1] = game['number']
-    for stage in ['ball-size', 'split']:
-        for _ in range(3):
-            response = api.post(f"/round1/api/games/{game['id']}/{stage}", json={'answer': -999})
-            assert response.status_code == 200, response.text
+    for _ in range(3):
+        response = api.post(f"/round1/api/games/{game['id']}/ball-size", json={'answer': -999})
+        assert response.status_code == 200, response.text
+    assert len(response.json()['problem']['play_pins']) == 10
+    for turn in range(1, 4):
+        response = api.post(f"/round1/api/games/{game['id']}/bowl", json={'position': 0, 'turn': turn})
+        assert response.status_code == 200, response.text
+        assert len(response.json()['fallen']) == 0
     assert response.json()['stage'] == 'finished'
     assert api.post(f'/api/sessions/{sid}/rounds/1', json={'record_id': records[1], 'proof': 'wrong-proof-value'}).status_code == 403
     assert api.post(f'/api/sessions/{sid}/rounds/1', json={'record_id': records[1], 'proof': game['id']}).status_code == 200
@@ -26,6 +30,7 @@ try:
     answers[2] = 999
     response = api.post('/round2/api/games/finish', json={'game_id': baseball['id'], 'nickname': 'smoke-test', 'answers': answers})
     assert response.status_code == 201, response.text
+    assert response.json()['score'] == 20
     records[2] = response.json()['id']
     assert api.post(f'/api/sessions/{sid}/rounds/2', json={'record_id': records[2], 'proof': baseball['id']}).status_code == 200
     basketball_id = str(uuid4())
@@ -36,7 +41,7 @@ try:
         assert api.post(f'/api/sessions/{sid}/rounds/3', json={'record_id': records[3], 'proof': basketball_id}).status_code == 200
     result = api.get(f'/api/sessions/{sid}').json()
     assert result['next_round'] == 4 and result['finished_at']
-    assert [r['score'] for r in result['results']] == [0, 2, 0]
+    assert [r['score'] for r in result['results']] == [0, 20, 0]
     assert not any(e['nickname'] == 'smoke-test' for e in api.get('/api/rankings').json()['entries'])
     assert api.post(f'/api/sessions/{sid}/register', json={'nickname': '   '}).status_code == 422
     for _ in range(2):
@@ -46,6 +51,14 @@ try:
     assert all('id' not in entry for entry in entries)
     entry = next(e for e in entries if e['nickname'] == 'smoke-test')
     assert float(entry['total']) == 66.67 and entry['nickname'] == 'smoke-test'
+    assert entry['baseball'] == 20 and float(entry['bowling']) == 0
+    assert entry['duration_ms'] >= 0
+    assert entries == sorted(entries, key=lambda row: (-float(row['total']), row['duration_ms'], row['finished_at']))
+    with connect() as db, db.cursor() as cursor:
+        cursor.execute("SELECT DATETIME_PRECISION FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='game_sessions' AND COLUMN_NAME='started_at'")
+        assert cursor.fetchone()['DATETIME_PRECISION'] == 3
+        cursor.execute("SELECT COUNT(*) AS count FROM round1_attempts WHERE game_id=%s AND problem_code='BOWL40'", (records[1],))
+        assert cursor.fetchone()['count'] == 3
     print('PASS: static pages, three game APIs, MySQL storage, order enforcement, retry, final results')
 finally:
     with connect() as db, db.cursor() as cursor:

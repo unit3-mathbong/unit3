@@ -4,6 +4,7 @@ import { knockedPins, PIN_POSITIONS } from "../lane";
 import { LaneView, ROLL_MS } from "./LaneView";
 import { AttemptCounter } from "./AttemptCounter";
 import { NumberAnswerForm } from "./NumberAnswerForm";
+import { MobileHint } from "./MobileHint";
 
 // 같은 답을 두 번 던지면 left/top이 안 바뀌어 transitionend가 안 온다. 그 경우를 덮는 폴백.
 const ARRIVAL_FALLBACK_MS = ROLL_MS + 200;
@@ -139,13 +140,13 @@ export function SplitScreen({
         onBallArrived={handleBallArrived}
       />
       <p className="max-w-2xl text-lg">{problem.question}</p>
-      <section className="bowling-coach" aria-label="스페어 작전판">
+      <MobileHint><section className="bowling-coach" aria-label="스페어 작전판">
         <strong>스페어 작전: {problem.direction === "left" ? "왼쪽" : "오른쪽"}으로 핀 보내기</strong>
         <p>① 공 반지름 {problem.ball_diameter / 2} + 핀 반지름 6 = 간격 {problem.ball_diameter / 2 + 6}cm</p>
         <p>② 목표 핀 위치 {PIN_POSITIONS[problem.target] + (problem.pin_shift ?? 0)}cm에서
           {problem.direction === "left" ? " 간격을 더해요 (+)" : " 간격을 빼요 (-)"}.</p>
         <p>공 중심 = {PIN_POSITIONS[problem.target] + (problem.pin_shift ?? 0)} {problem.direction === "left" ? "+" : "−"} {problem.ball_diameter / 2 + 6} = ? cm</p>
-      </section>
+      </section></MobileHint>
       <AttemptCounter attemptsUsed={attemptsUsed} />
       <div className="w-72">
         <NumberAnswerForm

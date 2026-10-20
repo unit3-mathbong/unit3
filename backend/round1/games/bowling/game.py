@@ -41,7 +41,7 @@ class BowlingGame:
         # 2단계는 1단계에서 크기를 구한 바로 그 공으로 던진다.
         next_game, stage_result = self._advance(result, lambda: generate_split_problem(ball, rng))
         assert next_game is not None
-        return next_game, stage_result
+        return next_game, replace(stage_result, points=10 if result.correct else 0)
 
     def submit_split_answer(self, answer: float) -> tuple["BowlingGame | None", StageResult]:
         if not isinstance(self.problem, SplitProblem):

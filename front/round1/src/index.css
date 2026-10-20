@@ -1,6 +1,20 @@
 @import "tailwindcss";
 @import "galmuri/dist/galmuri.css";
 
+.bowling-play{width:100%;max-width:640px;margin:auto;text-align:center}
+.bowling-play h2{font-size:22px}.bowling-play p{line-height:1.7;margin:8px 0}
+.bowl-rule{font-size:13px}
+.perspective-lane{position:relative;width:100%;aspect-ratio:1200/896;margin:12px auto;background-size:100% 100%;border:4px solid #193d57;overflow:hidden;isolation:isolate}
+.aim-projection{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.aim-projection path{stroke:#fffbea;stroke-width:.5;stroke-dasharray:2 1;fill:none}
+.perspective-body{position:absolute;transform:translate(-50%,-100%);pointer-events:none}.perspective-body img{display:block;width:100%;height:auto;transform-origin:50% 90%;filter:drop-shadow(2px 3px 2px #193d5755)}
+.perspective-body.is-pin img{aspect-ratio:1/2;object-fit:contain}.perspective-body span{position:absolute;top:-12px;left:50%;transform:translateX(-50%);font-size:10px;line-height:12px;background:#fffbea;color:#193d57;padding:0 2px}
+.perspective-scale{position:absolute;inset:auto 0 0;height:20px;background:#193d57cc;color:#fffbea;font-size:11px;z-index:2000}.perspective-scale span{position:absolute;transform:translateX(-50%)}
+.bowl-controls{width:100%;padding:12px;background:#fffbea;border:3px solid #193d57}
+.bowl-controls label{display:flex;justify-content:space-between}.bowl-controls input{display:block;width:100%;height:44px;accent-color:#247a38;margin:8px 0;touch-action:pan-y}
+.bowl-actions{display:grid;grid-template-columns:60px 1fr 60px;gap:8px}.bowl-actions button{min-height:48px;background:#54cc52;padding:8px;color:#193d57}
+.pin-coordinates{margin-top:12px;padding:12px;text-align:left;border:2px solid #193d57;background:#fffbea;font-size:12px}.pin-coordinates summary{cursor:pointer;min-height:32px}.pin-coordinates>div{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+@media(max-width:600px){.bowling-play h2{font-size:18px}.bowl-actions{grid-template-columns:48px 1fr 48px}.bowling-play>p{font-size:12px}}
+
 @theme {
   --font-pixel: "Galmuri11", "Galmuri9", monospace;
 }

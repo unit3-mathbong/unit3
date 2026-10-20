@@ -9,6 +9,15 @@ const welcome = document.querySelector('#welcome');
 const start = document.querySelector('#start');
 const rankingScreen = document.querySelector('#ranking-screen');
 const registrationScreen = document.querySelector('#registration-screen');
+// Header wrapping and error messages change the available frame height.
+const updateFrameHeight = () => {
+  const top = document.querySelector('header').getBoundingClientRect().height + status.getBoundingClientRect().height;
+  document.documentElement.style.setProperty('--shell-top', `${top}px`);
+};
+const shellResize = new ResizeObserver(updateFrameHeight);
+shellResize.observe(document.querySelector('header'));
+shellResize.observe(status);
+updateFrameHeight();
 const homeTitle = welcome.querySelector('h1').innerHTML;
 const homeParagraphs = [...welcome.querySelectorAll('p')].map(p => p.textContent);
 const rankingButton = document.createElement('button');
@@ -129,7 +138,7 @@ async function loadRankings() {
     const { entries } = await api('/rankings');
     entries.forEach((entry, i) => {
       const row = document.createElement('tr');
-      for (const value of [i + 1, entry.nickname, entry.bowling, entry.baseball, entry.basketball, Number(entry.total).toFixed(2)]) {
+      for (const value of [i + 1, entry.nickname, entry.bowling, entry.baseball, entry.basketball, Number(entry.total).toFixed(2), `${(Number(entry.duration_ms) / 1000).toFixed(3)}초`]) {
         const cell = document.createElement('td');
         cell.textContent = value;
         row.append(cell);

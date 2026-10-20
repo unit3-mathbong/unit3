@@ -82,7 +82,7 @@ def test_split_response_carries_the_throw_outcome(client):
 
     assert payload["outcome"] == "spare"
     assert payload["stage"] == "finished"
-    assert payload["score"] == 6
+    assert payload["score"] == 13
     assert payload["answer"] == aim_point(split_problem)
     assert payload["rank"] == 1
     assert payload["top"][0]["number"] == 37
