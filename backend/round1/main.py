@@ -10,6 +10,8 @@ import db
 from games.bowling.circle import BallProblem
 from games.bowling.game import BowlingGame, StageResult, WrongStageError
 from games.bowling.split import PINS, SplitProblem, aim_point, throw_outcome
+from games.bowling.play import PINS as PLAY_PINS, simulate
+from threading import Lock
 
 
 @asynccontextmanager
@@ -29,6 +31,9 @@ class Session:
     number: int
     started_at: float = field(default_factory=time.monotonic)
     ball_points: int = 0
+    throws: list = field(default_factory=list)
+    play_result: dict | None = None
+    lock: object = field(default_factory=Lock)
 
 
 sessions: dict[str, Session] = {}
@@ -36,6 +41,45 @@ sessions: dict[str, Session] = {}
 
 class Answer(BaseModel):
     answer: float = Field(gt=-1000, lt=1000)  # NaN/inf는 이 비교를 통과하지 못한다
+
+
+class Throw(BaseModel):
+    position: int = Field(ge=0, le=105, strict=True)
+    turn: int = Field(ge=1, le=3, strict=True)
+
+
+@app.post("/api/games/{game_id}/bowl")
+def bowl(game_id: str, submission: Throw):
+    session = session_for(game_id)
+    with session.lock:
+        if not isinstance(session.game.problem, SplitProblem):
+            raise HTTPException(409, "공 크기를 먼저 구해 주세요.")
+        if submission.turn <= len(session.throws):
+            previous = session.throws[submission.turn - 1]
+            if previous["position"] != submission.position:
+                raise HTTPException(409, "이미 처리한 투구입니다.")
+            return previous
+        if submission.turn != len(session.throws) + 1 or session.play_result:
+            raise HTTPException(409, "투구 순서를 확인해 주세요.")
+        simulation = simulate(submission.position, session.game.problem.ball.diameter)
+        fallen = simulation['fallen']
+        points = len(fallen)
+        total = sum(item["points"] for item in session.throws) + points
+        data = {"position": submission.position, **simulation, "points": points,
+                "turn": submission.turn, "stage": "finished" if submission.turn == 3 else "playing",
+                "pins_total": total, "ball_points": session.ball_points,
+                "score": session.ball_points + total, "max_score": 40}
+        # Persist before advancing; transaction rollback makes retries safe.
+        duration = int((time.monotonic() - session.started_at) * 1000)
+        db.save_bowl(session.number, submission.turn, submission.position, len(fallen),
+                     session.ball_points, total, duration, submission.turn == 3)
+        if submission.turn == 3:
+            data.update(score=session.ball_points + total, ball_points=session.ball_points,
+                        split_points=total, duration_ms=duration,
+                        explanation="세 번의 투구 완료! 공 크기 정답 10점 + 쓰러뜨린 핀 1개당 1점, 총 40점 만점이에요.")
+            session.play_result = data
+        session.throws.append(data)
+        return data
 
 
 def session_for(game_id: str) -> Session:
@@ -63,6 +107,8 @@ def problem_data(problem: BallProblem | SplitProblem) -> dict:
         "pin_shift": split.shift,
         "direction": split.direction,
         "ball_diameter": ball.diameter,
+        "play_pins": PLAY_PINS,
+        "pin_diameter": 12,
     }
 
 
@@ -110,12 +156,15 @@ def submit_ball_size(game_id: str, submission: Answer):
     session.ball_points = result.points
     data = stage_response(result, "split")
     data["problem"] = problem_data(next_game.problem)
+    data["problem"]["ball_points"] = session.ball_points
     return data
 
 
 @app.post("/api/games/{game_id}/split")
 def submit_split(game_id: str, submission: Answer):
     session = session_for(game_id)
+    if session.throws:
+        raise HTTPException(409, "볼링 투구가 이미 시작되었습니다.")
     problem = session.game.problem
     try:
         next_game, result = session.game.submit_split_answer(submission.answer)

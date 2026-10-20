@@ -22,6 +22,10 @@ export function NumberAnswerForm({
       return;
     }
     setError("");
+    if (window.matchMedia('(max-width: 600px), (pointer: coarse) and (max-width: 950px) and (orientation: landscape)').matches) {
+      (document.activeElement as HTMLElement | null)?.blur();
+      document.querySelector('.bowling-lane')?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
     onSubmit(parsed);
     setValue("");
   }

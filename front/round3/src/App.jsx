@@ -4,6 +4,7 @@ import { simulateShot, rounds as defaultRounds } from './physics';
 import { request } from './api';
 import { fromVertex } from './vertex';
 import ShotControls from './ShotControls';
+import { aimError } from './aimValidation';
 import { releaseTime } from './shooter';
 
 const fresh = () => ({ round: 0, attempts: 0, points: 0, goals: 0, phase: 'aim', history: [], shots: [[], [], []], results: [], ball: null, message: '꼭짓점을 옮겨 수비수 너머로! p는 좌우 위치, q는 최고 높이예요.', id: crypto.randomUUID() });
@@ -60,7 +61,8 @@ export default function App() {
   const courtClock = useRef(performance.now());
   useEffect(() => { courtClock.current = performance.now(); }, [game.round, courtReady]);
   const level = rounds[game.round];
-  const valid = courtReady && p.trim() !== '' && q.trim() !== '' && +p >= 1 && +p <= 12 && +q >= 2.5 && +q <= 9 && Number.isFinite(a) && a >= -2 && a <= -.01 && b >= .1 && b <= 8;
+  const inputError = aimError(p, q);
+  const valid = courtReady && !inputError;
   useEffect(() => {
     if (panel) panelRef.current.showModal();
     else panelRef.current.close();
@@ -69,6 +71,10 @@ export default function App() {
 
   const shoot = useCallback(() => {
     if (panel || locked.current || game.phase !== 'aim' || !valid) return;
+    if (window.matchMedia('(max-width: 600px), (pointer: coarse) and (max-width: 950px) and (orientation: landscape)').matches) {
+      document.activeElement?.blur();
+      document.querySelector('.court-wrap')?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
     locked.current = true;
     const start = performance.now();
     const startTime = (start - courtClock.current) / 1000 + releaseTime;

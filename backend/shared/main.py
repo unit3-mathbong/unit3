@@ -18,6 +18,11 @@ async def lifespan(app):
             FOREIGN KEY (session_id) REFERENCES game_sessions(id)
         )''')
         db.commit()
+        cursor.execute("SELECT DATETIME_PRECISION FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='game_sessions' AND COLUMN_NAME='started_at'")
+        if cursor.fetchone()['DATETIME_PRECISION'] != 3:
+            cursor.execute('''ALTER TABLE game_sessions
+                MODIFY started_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+                MODIFY finished_at TIMESTAMP(3) NULL''')
     yield
 
 
@@ -43,16 +48,22 @@ install(app, connect)
 def rankings():
     with connect() as db, db.cursor() as cursor:
         cursor.execute('''
-            SELECT g.nickname, r1.score AS bowling, r2.score AS baseball,
+            SELECT g.nickname, ROUND(r1.score * 40 / CASE WHEN EXISTS (
+                       SELECT 1 FROM round1_attempts a WHERE a.game_id=r1.record_id AND a.problem_code='BOWL40'
+                   ) THEN 40 ELSE 6 END, 2) AS bowling, baseball.score * 10 AS baseball,
                    r3.score AS basketball, s.finished_at,
-                   ROUND((r1.score / 6 + r2.score / 3 + r3.score / 1050) * 100, 2) AS total
+                   GREATEST(0, TIMESTAMPDIFF(MICROSECOND, s.started_at, s.finished_at) DIV 1000) AS duration_ms,
+                   ROUND((r1.score / CASE WHEN EXISTS (
+                       SELECT 1 FROM round1_attempts a WHERE a.game_id=r1.record_id AND a.problem_code='BOWL40'
+                   ) THEN 40 ELSE 6 END + baseball.score / 3 + r3.score / 1050) * 100, 2) AS total
             FROM game_sessions s
             JOIN session_results r1 ON r1.session_id=s.id AND r1.round_no=1
             JOIN session_results r2 ON r2.session_id=s.id AND r2.round_no=2
+            JOIN round2_rankings baseball ON baseball.id=r2.record_id
             JOIN session_results r3 ON r3.session_id=s.id AND r3.round_no=3
             JOIN tournament_registrations g ON g.session_id=s.id
             WHERE s.next_round=4 AND s.finished_at IS NOT NULL
-            ORDER BY (r1.score / 6 + r2.score / 3 + r3.score / 1050) DESC,
+            ORDER BY total DESC, duration_ms ASC,
                      s.finished_at ASC, s.id ASC LIMIT 100
         ''')
         return {'entries': cursor.fetchall()}
@@ -98,7 +109,10 @@ def session(session_id: str):
         result = cursor.fetchone()
         if not result:
             raise HTTPException(404, '플레이 기록을 찾을 수 없습니다.')
-        cursor.execute('SELECT round_no, record_id, score FROM session_results WHERE session_id=%s ORDER BY round_no', (session_id,))
+        cursor.execute('''SELECT r.round_no, r.record_id,
+                          CASE WHEN r.round_no=2 THEN b.score * 10 ELSE r.score END AS score
+                          FROM session_results r LEFT JOIN round2_rankings b ON r.round_no=2 AND b.id=r.record_id
+                          WHERE r.session_id=%s ORDER BY r.round_no''', (session_id,))
         result['results'] = cursor.fetchall()
         cursor.execute('SELECT nickname FROM tournament_registrations WHERE session_id=%s', (session_id,))
         result['registration'] = cursor.fetchone()
@@ -109,7 +123,7 @@ def session(session_id: str):
 def finish(session_id: str, round_no: int, result: Result):
     queries = {
         1: 'SELECT score FROM round1_games WHERE id=%s AND finished_at IS NOT NULL',
-        2: 'SELECT score FROM round2_rankings WHERE id=%s',
+        2: 'SELECT score * 10 AS score FROM round2_rankings WHERE id=%s',
         3: 'SELECT points AS score FROM round3_game_results WHERE id=%s',
     }
     if round_no not in queries:
@@ -150,7 +164,7 @@ def finish(session_id: str, round_no: int, result: Result):
             raise HTTPException(409, '이미 연결된 게임 기록입니다.')
         cursor.execute('INSERT INTO session_results (session_id, round_no, record_id, score) VALUES (%s,%s,%s,%s)',
                        (session_id, round_no, result.record_id, record['score']))
-        cursor.execute('UPDATE game_sessions SET next_round=%s, finished_at=IF(%s=3, CURRENT_TIMESTAMP, NULL) WHERE id=%s',
+        cursor.execute('UPDATE game_sessions SET next_round=%s, finished_at=IF(%s=3, CURRENT_TIMESTAMP(3), NULL) WHERE id=%s',
                        (round_no + 1, round_no, session_id))
         db.commit()
     return {'ok': True}

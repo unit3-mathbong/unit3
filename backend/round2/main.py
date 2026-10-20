@@ -31,7 +31,7 @@ app.add_middleware(
 
 class RankingCreate(BaseModel):
     nickname: str = Field(min_length=1, max_length=12)
-    score: int = Field(ge=0, le=3)
+    score: int = Field(ge=0, le=30)
     completion_time_seconds: int = Field(ge=0, le=36000)
 
 
@@ -63,13 +63,15 @@ def finish_verified(payload: VerifiedResult):
                 if game['record_id']:
                     if json.loads(game['answers']) != payload.answers:
                         raise HTTPException(409,'이미 저장된 경기입니다.')
-                    return {'id':game['record_id']}
+                    return {'id':game['record_id'], 'score': 10 * sum(answer==problem[2] for answer,problem in zip(payload.answers,json.loads(game['problems'])))}
                 score=sum(answer==problem[2] for answer,problem in zip(payload.answers,json.loads(game['problems'])))
                 cursor.execute('INSERT INTO round2_rankings (nickname,score,completion_time_seconds) VALUES (%s,%s,%s)',(payload.nickname.strip() or '도전자',score,min(36000,max(0,game['elapsed']))))
                 record_id=cursor.lastrowid
                 cursor.execute('UPDATE round2_verified SET answers=%s,record_id=%s WHERE id=%s',(json.dumps(payload.answers),record_id,payload.game_id))
             connection.commit()
-            return {'id':record_id,'score':score}
+            # Store correct-answer counts for compatibility with existing rows
+            # and the database's 0..3 constraint; expose points at the API boundary.
+            return {'id':record_id,'score':score * 10}
         except Exception:
             connection.rollback()
             raise
@@ -113,7 +115,7 @@ def get_rankings():
     with get_connection() as connection:
         with connection.cursor() as cursor:
             cursor.execute(
-                "SELECT nickname, score, completion_time_seconds, created_at FROM round2_rankings "
+                "SELECT nickname, score * 10 AS score, completion_time_seconds, created_at FROM round2_rankings "
                 "ORDER BY score DESC, completion_time_seconds ASC, created_at ASC LIMIT 10"
             )
             return cursor.fetchall()

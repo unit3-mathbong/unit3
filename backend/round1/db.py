@@ -104,3 +104,24 @@ def ranking(game_id: int) -> tuple[int, list[dict]]:
             (TOP_LIMIT,),
         )
         return rank, list(cursor.fetchall())
+
+
+def save_bowl(game_id, turn, position, fallen, ball_points, points, duration, finished):
+    with connect() as connection:
+        connection.begin()
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "INSERT INTO round1_attempts (game_id, stage, attempt_no, problem_code, answer, correct, outcome, created_at)"
+                    " VALUES (%s, 'split', %s, 'BOWL40', %s, %s, %s, %s)",
+                    (game_id, turn, position, fallen == 10, f'pins_{fallen}', _now()),
+                )
+                if finished:
+                    cursor.execute(
+                        "UPDATE round1_games SET finished_at=%s, ball_points=%s, split_points=%s, score=%s, duration_ms=%s WHERE id=%s",
+                        (_now(), ball_points, points, ball_points + points, duration, game_id),
+                    )
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise

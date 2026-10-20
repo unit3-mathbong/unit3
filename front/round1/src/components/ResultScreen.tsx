@@ -36,10 +36,10 @@ export function ResultScreen({ result, number, gameId, onRestart }: ResultScreen
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-8 text-center">
       <p className="text-sm text-slate-300">방문객 #{number}</p>
       <p data-testid="score" className="text-4xl">
-        {result.score}점 <span className="text-lg">/ 6</span>
+        {result.score}점 <span className="text-lg">/ 40</span>
       </p>
       <p className="text-sm text-slate-300">
-        1단계 {result.ball_points}점 · 2단계 {result.split_points}점
+        공 크기 {result.ball_points}점 · 볼링 투구 {result.split_points}점
       </p>
       <p className="text-lg">{formatDuration(result.duration_ms ?? 0)}</p>
       <p className="text-lg">1라운드 볼링 완료!</p>

@@ -1,0 +1,84 @@
+"""Straight throws with deterministic pin-to-pin collisions, in centimetres."""
+import math
+
+PINS = tuple(
+    {"id": row * (row + 1) // 2 + column + 1,
+     "x": 53 + (column - row / 2) * 20, "y": 70 + row * 18}
+    for row in range(4) for column in range(row + 1)
+)
+
+
+def simulate(ball_x: int, diameter: float) -> dict:
+    """Fixed-step disc impulses on the floor; perspective is rendering only.
+
+    Pins tip after an impact impulse, but remain collidable while sliding.
+    This is a planar arcade model, not a full 3D rigid-body simulation.
+    """
+    dt = 1 / 120
+    gutter = ball_x - diameter / 2 < 0 or ball_x + diameter / 2 > 105
+    bodies = [dict(id=0, x=float(ball_x), y=0., vx=0., vy=105., r=diameter / 2,
+                   mass=6., fallen=False, tilt=0., angle=0.)]
+    bodies += [dict(**pin, vx=0., vy=0., r=6., mass=1., fallen=False, tilt=0., angle=0.) for pin in PINS]
+    frames = []
+    contacts = []
+    for step in range(481):
+        if step % 4 == 0:
+            frames.append({"t": round(step * dt, 4), "bodies": [
+                {key: round(body[key], 4) for key in ('id', 'x', 'y', 'tilt', 'angle')}
+                for body in bodies]})
+        if step == 480:
+            break
+        for body in bodies:
+            body['x'] += body['vx'] * dt
+            body['y'] += body['vy'] * dt
+            drag = math.exp(-(.12 if body['id'] == 0 else 1.8) * dt)
+            body['vx'] *= drag
+            body['vy'] *= drag
+            if body['fallen']:
+                body['tilt'] = min(1., body['tilt'] + dt * 4)
+        # Solve simultaneous contacts from one velocity snapshot. Applying each
+        # impulse immediately would favour one side of a symmetric pin rack.
+        changes = [[0., 0., 0., 0.] for _ in bodies]
+        impacts = []
+        for i, a in enumerate(bodies):
+            for j in range(i + 1, len(bodies)):
+                b = bodies[j]
+                if gutter and a['id'] == 0:
+                    continue
+                dx, dy = b['x'] - a['x'], b['y'] - a['y']
+                distance = math.hypot(dx, dy)
+                if distance >= a['r'] + b['r']:
+                    continue
+                nx, ny = (dx / distance, dy / distance) if distance > 1e-8 else (1., 0.)
+                inverse = 1 / a['mass'] + 1 / b['mass']
+                correction = max(0., a['r'] + b['r'] - distance - .001) / inverse
+                changes[i][2] -= nx * correction / a['mass']
+                changes[i][3] -= ny * correction / a['mass']
+                changes[j][2] += nx * correction / b['mass']
+                changes[j][3] += ny * correction / b['mass']
+                speed = (b['vx'] - a['vx']) * nx + (b['vy'] - a['vy']) * ny
+                if speed >= 0:
+                    continue
+                impulse = -1.55 * speed / inverse
+                changes[i][0] -= impulse * nx / a['mass']
+                changes[i][1] -= impulse * ny / a['mass']
+                changes[j][0] += impulse * nx / b['mass']
+                changes[j][1] += impulse * ny / b['mass']
+                impacts.append((a, b, impulse, nx, ny))
+        for body, (vx, vy, x, y) in zip(bodies, changes):
+            body['vx'] += vx
+            body['vy'] += vy
+            body['x'] += x
+            body['y'] += y
+        for a, b, impulse, nx, ny in impacts:
+            for body, sign in ((a, -1), (b, 1)):
+                if body['id'] and not body['fallen'] and impulse > 7:
+                    body['fallen'] = True
+                    body['angle'] = math.atan2(sign * nx, sign * ny)
+                    contacts.append({"pin": body['id'], "from": b['id'] if body is a else a['id'], "t": round((step + 1) * dt, 4)})
+    return {"fallen": [b['id'] for b in bodies if b['id'] and b['fallen']],
+            "frames": frames, "contacts": contacts, "duration": 4., "gutter": gutter}
+
+
+def throw(ball_x: int, diameter: float) -> list[int]:
+    return simulate(ball_x, diameter)['fallen']

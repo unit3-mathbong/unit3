@@ -34,7 +34,7 @@ rm source.tgz
 python3 - <<'CACHE_VERSION'
 from pathlib import Path
 version = '{release}'
-for path in [*Path('front/shared').rglob('*'), Path('front/round2/index.html')]:
+for path in [*Path('front/shared').rglob('*'), *Path('front').glob('round*/index.html')]:
     if path.suffix not in ('.html', '.js'):
         continue
     import re

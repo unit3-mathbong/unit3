@@ -6,6 +6,10 @@ import type {
 
 export class ApiError extends Error {}
 
+export function submitBowl(gameId: string, position: number, turn: number): Promise<import('./types').BowlResult> {
+  return postJson(`/round1/api/games/${gameId}/bowl`, { position, turn });
+}
+
 async function postJson<T>(url: string, body?: unknown): Promise<T> {
   let response: Response;
   try {

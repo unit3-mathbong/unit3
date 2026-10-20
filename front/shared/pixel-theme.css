@@ -98,3 +98,83 @@ body .clean-field .label-diagonal{text-anchor:start}
 body .clean-field .label-vertical{text-anchor:middle}
 body .clean-field .route-line{stroke-width:2;opacity:.8}
 @media(max-width:600px){body .clean-field .pixel-person{transform:scale(.7);transform-origin:bottom center}body .clean-field .player-pin>b{top:0;font-size:12px}body .clean-field .map-topline{font-size:12px;flex-wrap:wrap}}
+/* Responsive touch layout shared by the isolated round documents. */
+.touch-aim{display:none;gap:10px;min-width:0}
+.touch-aim label{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:14px}
+.touch-aim output{margin-left:auto;font-variant-numeric:tabular-nums}
+.touch-aim input[type=range]{width:100%;height:32px;margin:0;accent-color:var(--green);touch-action:pan-y}
+@media(max-width:600px){
+  .touch-aim{display:grid}
+  html{scroll-padding-block:16px}
+  html body{background-attachment:scroll}
+  body *,body *:before,body *:after{box-sizing:border-box}
+  body button{min-height:44px;touch-action:manipulation;max-width:100%;white-space:normal}
+  body input:not([type=range]),body select{font-size:16px!important;max-width:100%;min-height:44px}
+  body p{overflow-wrap:anywhere}
+  body .page,body .gym-shell{width:100%;min-width:0;padding:10px 10px calc(20px + env(safe-area-inset-bottom))}
+  body .board,body .mission-card,body .result-card,body .tutorial-shell{min-width:0;box-shadow:3px 3px 0 var(--school-shadow)}
+  .bowling-stage{margin:8px;padding:8px;min-height:calc(100dvh - 16px);box-shadow:3px 3px var(--school-shadow)}
+  .bowling-stage>div{width:100%;gap:14px;padding:10px}
+  .bowling-stage .w-72{width:100%;max-width:100%}
+  .bowling-stage h1{font-size:20px;padding:12px;line-height:1.6}
+  .bowling-stage h2,.bowling-stage .text-xl{font-size:18px;line-height:1.6}
+  .bowling-stage .text-lg{font-size:16px;line-height:1.8}
+  .bowling-stage .bowling-guide,.bowling-stage .bowling-coach{padding:12px;font-size:13px;line-height:1.8;max-width:100%}
+  .bowling-stage .ball-question{padding:12px;box-shadow:3px 3px #54cc52}
+  .bowling-stage .ball-question>p{font-size:17px}
+  .bowling-stage .ball-diagram{width:min(100%,240px)}
+  .bowling-stage form{width:100%}
+  .bowling-stage form input{flex-basis:120px;width:0;padding:10px}
+  .bowling-stage form button{padding:10px 14px}
+  body .game-header{gap:8px;padding:10px;flex-wrap:wrap}
+  body .game-header .logo{font-size:10px;gap:5px}
+  body .game-header .points{font-size:11px}
+  body .concept-banner{margin:12px 0;gap:8px;padding:10px}
+  body .concept-banner b{font-size:18px}
+  body .concept-banner span{font-size:13px;line-height:1.6}
+  body .game-layout{grid-template-columns:minmax(0,1fr);gap:18px}
+  body .mission-card{padding:16px}
+  body .mission-card h2{font-size:24px;margin:12px 0}
+  body .mission-copy{font-size:14px;line-height:1.7}
+  body .number-flow{flex-wrap:wrap;padding:10px 4px}
+  body .map-legend{display:flex;justify-content:center;flex-wrap:wrap;gap:5px}
+  body .map-legend span{margin:0;font-size:10px}
+  body .answer-row input{width:100%;text-align:left}
+  body .feedback{scroll-margin-top:16px}
+  body .result-card{width:100%;padding:20px 14px}
+  body .result-card h2{font-size:22px;overflow-wrap:anywhere}
+  body .game-toolbar{margin-bottom:12px;gap:8px;padding:10px;box-shadow:3px 3px #236b8b}
+  body .game-toolbar h1{font-size:19px}
+  body .game-toolbar nav{margin-left:auto}
+  body .scoreboard{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:10px 6px}
+  body .scoreboard .home-label{display:none}
+  body .scoreboard>div{min-width:0;text-align:center}
+  body .scoreboard strong{font-size:18px}
+  body .scoreboard strong>span{font-size:11px}
+  body .scoreboard small{font-size:8px;letter-spacing:0}
+  body .chances{justify-content:center;gap:4px;height:22px}
+  body .chances i{width:9px;height:9px}
+  body .mission{padding:10px}
+  body .mission h2{font-size:14px}
+  body .mission p{font-size:11px;line-height:1.7}
+  body .court-label{top:4px;left:4px;right:4px;background:transparent}
+  body .court-label>span{display:none}
+  body .court-label button{margin-left:auto;font-size:10px;min-height:32px;padding:4px 7px}
+  body .message{display:block;font-size:12px;padding:10px;line-height:1.8}
+  body .message>span{display:none}
+  body .vertex-controls{display:flex;flex-direction:column;align-items:stretch;gap:12px;padding:12px}
+  body .vertex-formula{font-size:18px;gap:4px;line-height:1.6}
+  body .vertex-formula input{width:54px;padding:4px;flex-basis:54px}
+  body .coordinate-help,body .vertex-hint{font-size:12px;line-height:1.8;margin:0}
+  body .shoot{min-height:52px;font-size:17px;width:100%}
+  body .shoot small{display:none}
+  body .next-round{min-height:52px}
+  body .result{padding:16px 12px}
+  body .result-score h2{font-size:36px}
+  body .result-score>span{font-size:22px;padding:8px 12px}
+  body .result .primary{width:100%}
+  #registration-screen,#ranking-screen{margin:12px;padding:16px;box-shadow:3px 3px #236b8b}
+  #registration-form{gap:12px}
+  #registration-form input,#registration-form button{width:100%}
+  .ranking-scroll{scrollbar-width:thin;overscroll-behavior-x:contain}
+}

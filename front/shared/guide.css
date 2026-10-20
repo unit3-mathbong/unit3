@@ -15,3 +15,11 @@ body:has(#cat-guide-layer[open]){overflow:hidden}
 @media(max-width:600px){#cat-guide{right:8px;bottom:12px;width:calc(100% - 16px);grid-template-columns:minmax(0,1fr) 100px;gap:14px}#cat-guide img{width:100px;height:auto}#cat-guide>div{padding:16px}#cat-guide strong{font-size:16px}#cat-guide p{font-size:14px}#cat-guide button{font-size:12px;width:100%}}
 
 @media(prefers-reduced-motion:reduce){#cat-guide-layer[open] #cat-guide{animation:none}}
+@media(max-width:420px),(max-height:500px){
+ #cat-guide{display:block;right:8px;bottom:max(8px,env(safe-area-inset-bottom));width:calc(100% - 16px);max-height:calc(100dvh - 16px);padding:4px}
+ #cat-guide>div{padding:16px}
+ #cat-guide>div:after{display:none}
+ #cat-guide img{display:none}
+ #cat-guide p{min-height:0;font-size:14px;line-height:1.8;margin:12px 0}
+ #cat-guide button{min-height:48px;width:100%}
+}

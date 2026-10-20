@@ -5,6 +5,9 @@ export interface BallProblem {
 }
 
 export interface SplitProblem {
+  ball_points?: number;
+  play_pins?: { id: number; x: number; y: number }[];
+  pin_diameter?: number;
   pin_shift?: number;
   question: string;
   pins: number[];
@@ -12,6 +15,23 @@ export interface SplitProblem {
   target_position: number;
   direction: "left" | "right";
   ball_diameter: number;
+}
+
+export interface BowlResult {
+  frames?: { t: number; bodies: { id: number; x: number; y: number; tilt: number; angle: number }[] }[];
+  duration?: number;
+  gutter?: boolean;
+  position: number;
+  fallen: number[];
+  points: number;
+  turn: number;
+  stage: "playing" | "finished";
+  pins_total: number;
+  score?: number;
+  ball_points?: number;
+  split_points?: number;
+  duration_ms?: number;
+  explanation?: string;
 }
 
 export interface RankingEntry {

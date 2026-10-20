@@ -7,6 +7,7 @@ import { SplitScreen } from "./components/SplitScreen";
 import { StageResultScreen } from "./components/StageResultScreen";
 import { ResultScreen } from "./components/ResultScreen";
 import { ErrorScreen } from "./components/ErrorScreen";
+import { BowlingPlay } from "./components/BowlingPlay";
 
 type GameState =
   | { screen: "idle"; loading: boolean }
@@ -172,6 +173,7 @@ export function App() {
         />
       );
     case "split":
+      if (state.problem.play_pins) return <BowlingPlay problem={state.problem} gameId={state.gameId} number={number} onRestart={handleRestart} />;
       return (
         <SplitScreen
           problem={state.problem}

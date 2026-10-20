@@ -121,22 +121,22 @@ def test_ball_size_answer_is_rejected_after_stage_one_complete():
         game.submit_ball_size_answer(20)
 
 
-def test_first_try_correct_scores_three_points():
+def test_first_try_correct_scores_ten_points():
     game = BowlingGame.start(random.Random(1))
 
     _, result = game.submit_ball_size_answer(correct_ball_size_answer(game), random.Random(2))
 
-    assert result.points == 3
+    assert result.points == 10
 
 
-def test_third_try_correct_scores_one_point():
+def test_third_try_correct_scores_ten_points():
     game = BowlingGame.start(random.Random(1))
     for _ in range(MAX_ATTEMPTS - 1):
         game, _ = game.submit_ball_size_answer(wrong_ball_size_answer(game))
 
     _, result = game.submit_ball_size_answer(correct_ball_size_answer(game), random.Random(2))
 
-    assert result.points == 1
+    assert result.points == 10
 
 
 def test_exhausted_attempts_score_zero():
