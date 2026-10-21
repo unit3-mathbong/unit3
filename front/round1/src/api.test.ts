@@ -1,7 +1,17 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { startGame, submitBallSize, submitSplit, ApiError } from "./api";
+import { startGame, submitBallSize, submitSplit, submitBowl, ApiError } from "./api";
 
 describe("api", () => {
+  it("submits a signed aim and turn without the legacy position field", async () => {
+    const response = { aim: -6, turn: 2, points: 10 };
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => response });
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await submitBowl("game-1", -6, 2)).toEqual(response);
+    expect(fetchMock).toHaveBeenCalledWith("/round1/api/games/game-1/bowl", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ aim: -6, turn: 2 }),
+    });
+  });
   afterEach(() => {
     vi.unstubAllGlobals();
   });

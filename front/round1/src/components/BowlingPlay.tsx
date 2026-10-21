@@ -4,8 +4,10 @@ import type { BowlResult, SplitProblem } from "../types";
 import { ResultScreen } from "./ResultScreen";
 import { PerspectiveLane } from "./PerspectiveLane";
 
+const signed = (value: number) => (value > 0 ? `+${value}` : `${value}`);
+
 export function BowlingPlay({ problem, gameId, number, onRestart }: { problem: SplitProblem; gameId: string; number: number; onRestart: () => void }) {
-  const [position, setPosition] = useState(53);
+  const [aim, setAim] = useState(0);
   const [turn, setTurn] = useState(1);
   const [phase, setPhase] = useState<'aim' | 'rolling' | 'result' | 'finished'>('aim');
   const [result, setResult] = useState<BowlResult | null>(null);
@@ -13,19 +15,33 @@ export function BowlingPlay({ problem, gameId, number, onRestart }: { problem: S
   const [elapsed, setElapsed] = useState(0);
   const [score, setScore] = useState(problem.ball_points ?? 0);
   const animation = useRef(0);
-  const pending = useRef<{ position: number; turn: number } | null>(null);
+  const pending = useRef<{ aim: number; turn: number } | null>(null);
   const lock = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); cancelAnimationFrame(animation.current); }, []);
-  const pins = problem.play_pins ?? [];
+  const allPins = problem.play_pins ?? [];
+  const playDiameter = problem.play_ball_diameter ?? problem.ball_diameter * .825;
+  const visualDiameter = problem.play_ball_visual_diameter ?? problem.ball_diameter * .9375;
+  const startX = problem.start_x ?? 53;
+  const ratio = problem.arrow_ratio ?? 5;
+  // 투구마다 서 있는 핀: 1투구는 10개, 2·3투구는 스페어 하나
+  const rack = problem.racks?.[turn - 1] ?? allPins.map(pin => pin.id);
+  const pins = allPins.filter(pin => rack.includes(pin.id));
+  const spare = rack.length === 1 ? pins[0] : undefined;
+  function resultText(shown: BowlResult) {
+    if (!spare) return `${shown.fallen.length === 10 ? '스트라이크! ' : ''}${shown.fallen.length} / 10핀 · +${shown.points}점`;
+    if (shown.fallen.length) return `스페어! ${spare.id}번 핀을 맞혔어요 · +${shown.points}점`;
+    if (shown.gutter) return '거터! 공이 레인 밖으로 나갔어요 · +0점';
+    return `${spare.id}번 핀 옆으로 지나갔어요. 공은 뒷줄에서 x = ${startX + ratio * shown.aim}, 핀은 x = ${spare.x} · +0점`;
+  }
   async function roll() {
     if (lock.current || phase !== 'aim') return;
     lock.current = true;
-    pending.current ??= { position, turn };
+    pending.current ??= { aim, turn };
     setError('');
     setPhase('rolling');
     try {
-      const response = await submitBowl(gameId, pending.current.position, pending.current.turn);
+      const response = await submitBowl(gameId, pending.current.aim, pending.current.turn);
       setResult(response);
       setElapsed(0);
       const started = performance.now();
@@ -55,27 +71,37 @@ export function BowlingPlay({ problem, gameId, number, onRestart }: { problem: S
       window.parent.postMessage({ type: 'round-complete', round: 1, recordId: number, proof: gameId }, location.origin);
       setPhase('finished');
     } else {
-      setTurn(turn + 1); setPosition(53); setResult(null); setElapsed(0); setPhase('aim');
+      setTurn(turn + 1); setAim(0); setResult(null); setElapsed(0); setPhase('aim');
     }
   }
   if (phase === 'finished' && result) return <ResultScreen result={{ ...result, stage: 'finished', correct: true, attempts_used: 3, outcome: 'spare', explanation: result.explanation ?? '' }} number={number} gameId={gameId} onRestart={onRestart} />;
   return <div className="bowling-play">
-    <h2>직접 조준하는 볼링 · {turn} / 3</h2>
-    <p>공 지름 {problem.ball_diameter}cm · 핀 지름 {problem.pin_diameter ?? 12}cm</p>
-    <p>현재 점수 {score} / 40점</p>
-    <p className="bowl-rule">매번 새 핀 10개! 핀 1개당 1점, 투구당 최대 10점. 공이 레인 밖으로 나가면 거터예요.</p>
-    <PerspectiveLane pins={pins} diameter={problem.ball_diameter} position={position} result={result} elapsed={elapsed} />
+    <header className="bowl-header">
+      <div><span className="bowl-turn">{turn} / 3 투구</span><h2>{spare ? '스페어 도전' : '몸풀기'}</h2></div>
+      <p className="bowl-score" aria-label={`현재 점수 ${score} / 40점`}><strong>{score}</strong> / 40점</p>
+    </header>
+    <section className="bowl-mission" aria-label="이번 투구 목표">
+      <div className="bowl-objective"><h3>{spare ? `${spare.id}번 핀을 맞혀 보세요!` : '핀 10개를 쓰러뜨려 보세요!'}</h3><span>{spare ? '성공 +10점' : '핀마다 +1점'}</span></div>
+      <dl className="bowl-givens">
+        <div><dt>공 출발</dt><dd>x = {startX}</dd></div>
+        {spare && <div><dt>{spare.id}번 핀</dt><dd>x = {spare.x}</dd></div>}
+        <div><dt>화살표 → 뒷줄</dt><dd>옆으로 {ratio}배</dd></div>
+      </dl>
+      <p>{spare ? '화살표에서 옆으로 몇 cm 갈까요?' : '화살표를 보고 방향을 정하세요.'}</p>
+    </section>
+    <PerspectiveLane pins={pins} diameter={visualDiameter} startX={startX} arrowY={problem.arrow_y ?? 24.8} aim={aim} result={result} elapsed={elapsed} />
     <div className="bowl-controls">
-      <label htmlFor="bowl-position">공 중심 위치 <strong>{position}cm</strong></label>
-      <input id="bowl-position" type="range" min="0" max="105" step="1" value={position} disabled={phase !== 'aim' || Boolean(error)} onChange={e => setPosition(Number(e.target.value))} />
+      <label htmlFor="bowl-aim">화살표에서 옆으로 <strong>{signed(aim)}cm</strong></label>
+      <input id="bowl-aim" type="range" min="-10" max="10" step="1" value={aim} disabled={phase !== 'aim' || Boolean(error)} onChange={e => setAim(Number(e.target.value))} />
+      <div className="bowl-directions" aria-hidden="true"><span>−10 왼쪽</span><span>0</span><span>오른쪽 +10</span></div>
+      <p className={`bowl-feedback ${phase === 'result' ? 'has-result' : ''}`} role="status">{phase === 'result' && result ? resultText(result) : phase === 'rolling' ? '공이 굴러가고 있어요…' : '동그라미가 공이 지날 곳이에요.'}</p>
       <div className="bowl-actions">
-        <button disabled={phase !== 'aim' || Boolean(error) || position === 0} onClick={() => setPosition(position - 1)} aria-label="왼쪽으로 1cm">−1</button>
+        <button disabled={phase !== 'aim' || Boolean(error) || aim === -10} onClick={() => setAim(aim - 1)} aria-label="왼쪽으로 1cm"><svg className="bowl-step-arrow" viewBox="0 0 24 16" aria-hidden="true"><path d="M21 8H3M9 2L3 8L9 14" /></svg>−1</button>
         {phase === 'result' ? <button onClick={next}>{turn === 3 ? '볼링 결과 보기' : '다음 투구 →'}</button> : <button onClick={roll} disabled={phase !== 'aim'}>{phase === 'rolling' ? '공이 굴러갑니다…' : error ? '같은 투구 다시 확인' : '공 굴리기!'}</button>}
-        <button disabled={phase !== 'aim' || Boolean(error) || position === 105} onClick={() => setPosition(position + 1)} aria-label="오른쪽으로 1cm">+1</button>
+        <button disabled={phase !== 'aim' || Boolean(error) || aim === 10} onClick={() => setAim(aim + 1)} aria-label="오른쪽으로 1cm"><svg className="bowl-step-arrow" viewBox="0 0 24 16" aria-hidden="true"><path d="M3 8H21M15 2L21 8L15 14" /></svg>+1</button>
       </div>
-      <p role="status">{phase === 'result' && result ? `${result.fallen.length === 10 ? '스트라이크! ' : ''}${result.fallen.length} / 10핀 · +${result.points}점` : '드래그로 1cm씩 조준한 뒤 공을 굴려 보세요.'}</p>
       {error && <p role="alert">{error}</p>}
     </div>
-    <details className="pin-coordinates" open><summary>핀 중심 좌표 (x, y) · 지름 12cm</summary><div>{pins.map(pin => <span key={pin.id}>{pin.id}번 ({pin.x}, {pin.y})</span>)}</div><p>원점은 레인 아래 왼쪽, y는 앞쪽 거리예요. 공과 핀이 실제로 닿으면 충격이 전달되고, 움직이는 핀이 다른 핀에 부딪혀 넘어뜨려요.</p></details>
+    <details className="pin-coordinates" key={turn}><summary>조준하는 법 · 핀 좌표</summary><p>공은 가운데에서 출발해요. 화살표에서 옆으로 1cm 가면 뒷줄에서는 {ratio}cm 가요. 오른쪽은 +, 왼쪽은 −예요.</p><p>레인 밖으로 나가면 거터, 0점이에요.</p><p>공 지름 {playDiameter}cm · 핀 지름 {problem.pin_diameter ?? 12}cm</p><div>{pins.map(pin => <span key={pin.id}>{pin.id}번 ({pin.x}, {pin.y})</span>)}</div><p>좌표는 (x, y)예요. 왼쪽 아래가 원점이고, y는 앞쪽 거리예요.</p></details>
   </div>;
 }
