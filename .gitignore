@@ -53,3 +53,4 @@ Thumbs.db
 
 # Accidental Git metadata copied into the project root
 /FETCH_HEAD
+.git
