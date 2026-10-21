@@ -45,7 +45,7 @@ class Answer(BaseModel):
 
 
 class Throw(BaseModel):
-    aim: int = Field(ge=-10, le=10, strict=True)
+    aim: int = Field(ge=0, le=180, strict=True)
     turn: int = Field(ge=1, le=3, strict=True)
 
 

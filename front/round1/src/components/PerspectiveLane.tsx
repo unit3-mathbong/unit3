@@ -1,5 +1,6 @@
 import type { BowlResult, SplitProblem } from '../types';
 import { cmToPct, laneWidthPct } from '../lane';
+import { aimAtRow, aimDirection } from '../aim';
 import aisle from '../../../shared/school-aisle.png';
 
 // The floor projection shares the aisle's vanishing point with the original lane.
@@ -24,14 +25,19 @@ export function PerspectiveLane({ pins, diameter, startX, arrowY, aim, result, e
     return { ...body, x: previous.x + (body.x - previous.x) * mix, y: previous.y + (body.y - previous.y) * mix,
       tilt: previous.tilt + (body.tilt - previous.tilt) * mix };
   }) : [{ id: 0, x: startX, y: 0, tilt: 0, angle: 0 }, ...pins.map(pin => ({ ...pin, tilt: 0, angle: 0 }))];
-  // Extend the guide to twice the arrow distance; the circle still marks the actual arrow row.
-  const near = projectLane(startX, 0), mark = projectLane(startX + aim, arrowY);
-  const guideEnd = projectLane(startX + 2 * aim, 2 * arrowY);
+  // Clip the ray at the lane edge before projecting, including horizontal throws.
+  const { dx, dy } = aimDirection(aim);
+  const edgeDistance = dx < 0 ? -startX / dx : dx > 0 ? (105 - startX) / dx : Infinity;
+  const distance = Math.min(edgeDistance, dy > 0 ? 2 * arrowY / dy : Infinity);
+  const near = projectLane(startX, 0);
+  const markerX = aimAtRow(startX, aim, arrowY);
+  const mark = projectLane(markerX ?? startX, arrowY);
+  const guideEnd = projectLane(startX + distance * dx, distance * dy);
   return <div className="perspective-lane" style={{ backgroundImage: `url(${aisle})` }} aria-label="학교 복도 볼링 레인, 가로 좌표 0부터 105cm">
     <span className="arrow-row-label" style={{ top: `${mark.y}%` }}>화살표 줄</span>
     {!result && <svg className="aim-projection" style={{ zIndex: 1 }} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
       <path d={`M${near.x} ${near.y} L${guideEnd.x} ${guideEnd.y}`} />
-      <circle cx={mark.x} cy={mark.y} r="1.3" />
+      {markerX !== null && <circle cx={mark.x} cy={mark.y} r="1.3" />}
     </svg>}
     {bodies.sort((a, b) => b.y - a.y).map(body => {
       const point = projectLane(body.x, body.y);

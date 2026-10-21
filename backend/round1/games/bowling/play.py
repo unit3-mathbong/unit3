@@ -15,7 +15,7 @@ ARROW_RATIO = 5
 ARROW_Y = PINS[-1]['y'] / ARROW_RATIO
 SPARE_PINS = (7, 8, 9, 10)
 SPARE_POINTS = 10
-PLAY_BALL_SCALE = .825
+PLAY_BALL_SCALE = .66
 PLAY_BALL_VISUAL_SCALE = .9375
 
 
@@ -24,8 +24,22 @@ def new_racks(rng: random.Random | None = None) -> list[list[int]]:
     return [list(ALL_PINS), *([pin] for pin in rng.sample(SPARE_PINS, 2))]
 
 
-def back_row_x(aim: int) -> float:
-    return START_X + ARROW_RATIO * aim
+def aim_direction(aim: int) -> tuple[float, float]:
+    """Degrees from left through straight ahead to right, with exact axes."""
+    if aim == 0:
+        return -1., 0.
+    if aim == 90:
+        return 0., 1.
+    if aim == 180:
+        return 1., 0.
+    radians = math.radians(aim)
+    return -math.cos(radians), math.sin(radians)
+
+
+def back_row_x(aim: int) -> float | None:
+    dx, dy = aim_direction(aim)
+    # Horizontal throws never reach the back row.
+    return START_X + PINS[-1]['y'] * dx / dy if dy > 0 else None
 
 
 def throw_points(rack: list[int], fallen: list[int]) -> int:
@@ -41,9 +55,10 @@ def simulate(aim: int, diameter: float, standing: list[int] | None = None) -> di
     dt = 1 / 120
     standing = ALL_PINS if standing is None else standing
     landing = back_row_x(aim)
-    gutter = landing - diameter / 2 < 0 or landing + diameter / 2 > 105
+    gutter = landing is None or landing - diameter / 2 < 0 or landing + diameter / 2 > 105
+    dx, dy = aim_direction(aim)
     # Equal drag on both velocity components preserves the aim slope until impact.
-    bodies = [dict(id=0, x=float(START_X), y=0., vx=105. * aim / ARROW_Y, vy=105., r=diameter / 2,
+    bodies = [dict(id=0, x=float(START_X), y=0., vx=105. * dx, vy=105. * dy, r=diameter / 2,
                    mass=6., fallen=False, tilt=0., angle=0.)]
     bodies += [dict(**pin, vx=0., vy=0., r=6., mass=1., fallen=False, tilt=0., angle=0.)
                for pin in PINS if pin['id'] in standing]
