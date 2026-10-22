@@ -27,7 +27,7 @@ export interface BowlResult {
   frames?: { t: number; bodies: { id: number; x: number; y: number; tilt: number; angle: number }[] }[];
   duration?: number;
   gutter?: boolean;
-  aim: number;
+  aim: number; // Integer degrees: 0 left, 90 straight, 180 right.
   fallen: number[];
   points: number;
   turn: number;

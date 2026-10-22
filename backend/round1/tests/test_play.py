@@ -1,3 +1,4 @@
+import json
 import math
 import random
 from unittest.mock import MagicMock
@@ -6,10 +7,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 import main
-from games.bowling.play import ALL_PINS, PINS, PLAY_BALL_SCALE, new_racks, simulate, throw
+from games.bowling.play import ALL_PINS, PINS, PLAY_BALL_SCALE, PLAY_BALL_VISUAL_SCALE, RACK_POOL, SPLIT_PRESETS, aim_direction, back_row_x, new_racks, simulate, throw, throw_points
 
 DIAMETERS = range(12, 25, 2)
-RACKS = [ALL_PINS, [10], [7]]
+RACKS = [ALL_PINS, [7, 10], [4, 6]]
 
 
 @pytest.fixture
@@ -38,38 +39,89 @@ def start(client, correct_on=1):
 
 
 def test_racks():
-    for seed in range(50):
-        full, first, second = new_racks(random.Random(seed))
-        assert full == ALL_PINS
-        assert len(first) == len(second) == 1
-        assert first[0] in (7, 8, 9, 10) and second[0] in (7, 8, 9, 10)
-        assert first != second
-        full.clear()
-        assert len(ALL_PINS) == 10
+    assert SPLIT_PRESETS == (
+        (7, 10), (7, 9), (8, 10), (4, 6), (5, 7), (5, 10),
+        (4, 7, 10), (6, 7, 10), (7, 8, 10), (7, 9, 10),
+        (4, 6, 7, 10), (4, 6, 8, 10),
+    )
+    assert RACK_POOL == (tuple(ALL_PINS), *SPLIT_PRESETS)
+    assert len(set(RACK_POOL)) == 13
+    assert [len(rack) for rack in SPLIT_PRESETS] == [2] * 6 + [3] * 4 + [4] * 2
+    assert all(1 not in rack and len(set(rack)) == len(rack) for rack in SPLIT_PRESETS)
+    for index, preset in enumerate(RACK_POOL):
+        rng = MagicMock()
+        selected = [RACK_POOL[(index + offset) % len(RACK_POOL)] for offset in range(3)]
+        rng.sample.return_value = selected
+        racks = new_racks(rng)
+        assert racks == [list(rack) for rack in selected]
+        rng.sample.assert_called_once_with(RACK_POOL, 3)
+        racks[0].clear()
+        assert racks[1:] == [list(rack) for rack in selected[1:]]
+        assert new_racks(rng)[0] == list(preset)
+        assert len(preset) >= 2
+        assert set(preset) <= set(ALL_PINS)
+    seen = set()
+    for seed in range(100):
+        racks = new_racks(random.Random(seed))
+        assert len(racks) == len({tuple(rack) for rack in racks}) == 3
+        assert all(tuple(rack) in RACK_POOL for rack in racks)
+        seen.update(tuple(rack) for rack in racks)
+    assert seen == set(RACK_POOL)
+    assert len(ALL_PINS) == 10
+    assert new_racks(random.Random(42)) == new_racks(random.Random(42))
+
+
+@pytest.mark.parametrize('rack', RACK_POOL)
+def test_normalized_rack_points(rack):
+    for count in range(len(rack) + 1):
+        assert throw_points(list(rack), list(rack[:count])) == 10 * count // len(rack)
+    assert throw_points(list(rack), list(rack)) == 10
+
+
+@pytest.mark.parametrize('rack, expected', [
+    ([4, 7, 10], [3, 6, 10]),
+    ([4, 6, 7, 10], [2, 5, 7, 10]),
+])
+def test_partial_split_scores_discard_fraction(rack, expected):
+    assert [throw_points(rack, rack[:count]) for count in range(1, len(rack) + 1)] == expected
+
+
+def test_geometry_unchanged():
+    expected = [(53, 70), (43, 88), (63, 88), (33, 106), (53, 106),
+                (73, 106), (23, 124), (43, 124), (63, 124), (83, 124)]
+    assert [(p['id'], p['x'], p['y']) for p in PINS] == [
+        (i, x, y) for i, (x, y) in enumerate(expected, 1)]
+    assert (PLAY_BALL_SCALE, PLAY_BALL_VISUAL_SCALE) == (.66, .9375)
+    for rack in RACK_POOL:
+        bodies = simulate(90, 20, list(rack))['frames'][0]['bodies']
+        assert (bodies[0]['x'], bodies[0]['y']) == (53, 0)
+        assert [(b['id'], b['x'], b['y']) for b in bodies[1:]] == [
+            (i, x, y) for i, (x, y) in enumerate(expected, 1) if i in rack]
 
 
 @pytest.mark.parametrize('diameter', DIAMETERS)
 def test_physics(diameter):
-    assert len(throw(0, diameter)) == 8
-    for aim in (-3, -2, -1, 1, 2, 3):
-        assert len(throw(aim, diameter)) == 10
+    assert len(throw(90, diameter)) == 8
+    for aim in (86, 88, 92, 94):
+        expected = 9 if diameter in (12, 14) and aim in (88, 92) else 10
+        assert len(throw(aim, diameter)) == expected
     for aim in range(1, 9):
-        assert len(throw(aim, diameter)) == len(throw(-aim, diameter))
-    assert len(throw(-7, diameter)) < 8
-    for aim in (-10, 10):
+        assert len(throw(90 + aim, diameter)) == len(throw(90 - aim, diameter))
+    assert len(throw(74, diameter)) < 8
+    for aim in (0, 1, 179, 180):
         result = simulate(aim, diameter)
         assert result['gutter']
         assert result['fallen'] == result['contacts'] == []
         assert all(body['tilt'] == 0 for frame in result['frames'] for body in frame['bodies'])
     for pin in PINS[-4:]:
-        aim = int((pin['x'] - 53) / 5)
+        aim = round(90 + math.degrees(math.atan2(pin['x'] - 53, pin['y'])))
         assert throw(aim, diameter, [pin['id']]) == [pin['id']]
-    assert throw(0, diameter, [7]) == throw(0, diameter, [10]) == []
+    assert throw(90, diameter, [7]) == throw(90, diameter, [10]) == []
 
 
 def test_replay_and_rack_specific_contacts():
-    for aim, diameter, rack in ((0, 20, ALL_PINS), (6, 20, [10]), (-6, 20, [7]),
-                                (2, 12, ALL_PINS), (-2, 12, ALL_PINS)):
+    for aim, diameter, rack in ((90, 20, ALL_PINS), (104, 20, [10]), (76, 20, [7]),
+                                (94, 12, ALL_PINS), (86, 12, ALL_PINS)):
         result = simulate(aim, diameter, rack)
         assert result == simulate(aim, diameter, rack)
         assert sorted(c['pin'] for c in result['contacts']) == sorted(result['fallen'])
@@ -80,15 +132,44 @@ def test_replay_and_rack_specific_contacts():
             for body in frame['bodies']:
                 assert all(math.isfinite(value) for value in body.values())
                 if body['id'] == 0 and frame['t'] < result['contacts'][0]['t']:
-                    assert body['x'] == pytest.approx(53 + body['y'] * aim / 24.8, abs=.0001)
+                    dx, dy = aim_direction(aim)
+                    assert body['x'] == pytest.approx(53 + body['y'] * dx / dy, abs=.0001)
         for contact in result['contacts']:
             assert contact['pin'] in rack and contact['from'] in [0, *rack]
             for frame in result['frames']:
                 if frame['t'] < contact['t']:
                     assert next(b for b in frame['bodies'] if b['id'] == contact['pin'])['tilt'] == 0
         assert result['fallen'] == [b['id'] for b in result['frames'][-1]['bodies'] if b['tilt'] > 0]
-    assert any(c['from'] != 0 for c in simulate(0, 20)['contacts'])
-    assert simulate(0, 20, [])['fallen'] == []
+    assert any(c['from'] != 0 for c in simulate(90, 20)['contacts'])
+    assert simulate(90, 20, [])['fallen'] == []
+
+
+@pytest.mark.parametrize('aim, direction', [(0, (-1., 0.)), (90, (0., 1.)), (180, (1., 0.))])
+def test_axis_directions_and_api(client, aim, direction):
+    assert aim_direction(aim) == direction
+    assert back_row_x(aim) == (53 if aim == 90 else None)
+    url, _ = start(client)
+    response = client.post(url + '/bowl', json={'aim': aim, 'turn': 1})
+    assert response.status_code == 200
+    result = response.json()
+    json.dumps(result, allow_nan=False)
+    assert result['aim'] == client.saves[0][2] == aim
+    if aim != 90:
+        assert result['gutter']
+        assert result['contacts'] == result['fallen'] == []
+        assert all(frame['bodies'][0]['y'] == 0 for frame in result['frames'])
+
+
+@pytest.mark.parametrize('aim', range(181))
+def test_constant_launch_speed_and_finite_replay(aim):
+    dx, dy = aim_direction(aim)
+    assert math.hypot(dx, dy) == pytest.approx(1)
+    result = simulate(aim, 20, [])
+    json.dumps(result, allow_nan=False)
+    ball = result['frames'][1]['bodies'][0]
+    distance = sum(105 / 120 * math.exp(-.12 / 120 * step) for step in range(4))
+    assert ball['x'] == pytest.approx(53 + distance * dx, abs=.00005)
+    assert ball['y'] == pytest.approx(distance * dy, abs=.00005)
 
 
 def test_stage_and_metadata(client):
@@ -99,7 +180,8 @@ def test_stage_and_metadata(client):
     assert (p['start_x'], p['arrow_ratio'], p['arrow_y']) == (53, 5, 24.8)
     assert p['racks'] == RACKS
     assert len(p['play_pins']) == 10
-    assert p['play_ball_diameter'] == p['ball_diameter'] * .825
+    assert PLAY_BALL_SCALE == .66
+    assert p['play_ball_diameter'] == p['ball_diameter'] * .66
     assert p['play_ball_visual_diameter'] == p['ball_diameter'] * .9375
 
 
@@ -107,17 +189,19 @@ def test_stage_and_metadata(client):
 def test_reduced_ball_physics(diameter):
     effective = diameter * PLAY_BALL_SCALE
     for pin in PINS[-4:]:
-        aim = int((pin['x'] - 53) / 5)
+        aim = round(90 + math.degrees(math.atan2(pin['x'] - 53, pin['y'])))
         assert throw(aim, effective, [pin['id']]) == [pin['id']]
-    for aim in range(-10, 11):
+    for aim in range(181):
         result = simulate(aim, effective, [])
-        landing = 53 + 5 * aim
-        assert result['gutter'] == (landing - effective / 2 < 0 or landing + effective / 2 > 105)
+        dx, dy = aim_direction(aim)
+        landing = 53 + 124 * dx / dy if dy else None
+        assert back_row_x(aim) == landing
+        assert result['gutter'] == (landing is None or landing - effective / 2 < 0 or landing + effective / 2 > 105)
         for frame in result['frames']:
             ball = frame['bodies'][0]
-            assert ball['x'] == pytest.approx(53 + ball['y'] * aim / 24.8, abs=.0001)
+            assert (ball['x'] - 53) * dy == pytest.approx(ball['y'] * dx, abs=.0001)
     # A direct head-pin collision starts when the actual radii overlap.
-    result = simulate(0, effective, [1])
+    result = simulate(90, effective, [1])
     hit_time = result['contacts'][0]['t']
     dt = 1 / 120
     step = round(hit_time / dt)
@@ -133,9 +217,9 @@ def test_api_scales_collision_diameter_exactly_once(client, monkeypatch):
         calls.append(diameter)
         return simulate(aim, diameter, rack)
     monkeypatch.setattr(main, 'simulate', record)
-    body = {'aim': 2, 'turn': 1}
+    body = {'aim': 94, 'turn': 1}
     result = client.post(url + '/bowl', json=body).json()
-    expected = simulate(2, size['problem']['ball_diameter'] * .825, ALL_PINS)
+    expected = simulate(94, size['problem']['ball_diameter'] * .66, ALL_PINS)
     for key, value in expected.items():
         assert result[key] == value
     assert client.post(url + '/bowl', json=body).json() == result
@@ -144,7 +228,7 @@ def test_api_scales_collision_diameter_exactly_once(client, monkeypatch):
 
 def test_validation_retry_finish(client):
     url, _ = start(client)
-    for aim in (1.5, 1.0, -11, 11, '3', True, None):
+    for aim in (1.5, 1.0, 90.0, -1, 181, '90', True, False, None):
         assert client.post(url + '/bowl', json={'aim': aim, 'turn': 1}).status_code == 422
     for turn in (0, 4, 1.5, '1', True, None):
         assert client.post(url + '/bowl', json={'aim': 0, 'turn': turn}).status_code == 422
@@ -184,24 +268,43 @@ def test_failed_save_does_not_consume_turn(client, monkeypatch, failed_turn):
 
 
 @pytest.mark.parametrize('correct_on', (1, 2, 3, None))
-@pytest.mark.parametrize('last_aim', (-6, 0))
+@pytest.mark.parametrize('last_aim', (76, 90))
 def test_scoring_and_persistence_arguments(client, correct_on, last_aim):
     url, size = start(client, correct_on)
     bonus = 10 if correct_on else 0
     assert size['points'] == size['problem']['ball_points'] == bonus
-    first_points = len(throw(1, size['problem']['play_ball_diameter']))
-    for turn, aim in enumerate((1, 6, last_aim), 1):
+    first_points = len(throw(92, size['problem']['play_ball_diameter']))
+    expected_points = []
+    expected_rows = []
+    for turn, aim in enumerate((92, 104, last_aim), 1):
         result = client.post(url + '/bowl', json={'aim': aim, 'turn': turn}).json()
-        expected = first_points if turn == 1 else (0 if turn == 3 and last_aim == 0 else 10)
+        rack = RACKS[turn - 1]
+        fallen = throw(aim, size['problem']['play_ball_diameter'], rack)
+        expected = 10 * len(fallen) // len(rack)
+        expected_points.append(expected)
+        expected_rows.append((aim, len(fallen) == len(rack), f'pins_{len(fallen)}'))
         assert result['points'] == expected
-    total = first_points + (10 if last_aim == 0 else 20)
+    assert expected_points[0] == first_points
+    total = sum(expected_points)
     assert result['score'] == bonus + total
     assert result['split_points'] == result['pins_total'] == total
     assert result['max_score'] == 40
-    assert [row[2:5] for row in client.saves] == [
-        (1, first_points == 10, f'pins_{first_points}'), (6, True, 'spare10_hit'),
-        (last_aim, last_aim == -6, 'spare7_hit' if last_aim == -6 else 'spare7_miss')]
+    assert [row[2:5] for row in client.saves] == expected_rows
     assert client.saves[-1][5:7] == (bonus, total)
+
+
+@pytest.mark.parametrize('rack', RACK_POOL)
+def test_api_max_score_for_every_rack(client, monkeypatch, rack):
+    url, _ = start(client)
+    main.sessions[url.rsplit('/', 1)[1]].racks = [list(rack) for _ in range(3)]
+    monkeypatch.setattr(main, 'simulate', lambda aim, diameter, standing: {'fallen': list(standing)})
+    for turn in range(1, 4):
+        result = client.post(url + '/bowl', json={'aim': 90, 'turn': turn}).json()
+        assert result['points'] == 10
+        assert result['pins_total'] == turn * 10
+    assert result['score'] == result['max_score'] == 40
+    assert result['split_points'] == 30
+    assert client.saves[-1][5:7] == (10, 30)
 
 
 @pytest.mark.parametrize('finished', (False, True))
@@ -218,7 +321,7 @@ def test_save_bowl_transaction(monkeypatch, finished, failure):
         cursor.execute.side_effect = [RuntimeError('offline')] if failure == 'insert' else [None, RuntimeError('offline')]
     elif failure == 'commit':
         connection.commit.side_effect = RuntimeError('offline')
-    args = (123, 3 if finished else 2, -6, True, 'spare7_hit', 10, 30, 456, finished)
+    args = (123, 3 if finished else 2, 76, True, 'spare7_hit', 10, 30, 456, finished)
     if failure:
         with pytest.raises(RuntimeError):
             main.db.save_bowl(*args)
@@ -230,7 +333,7 @@ def test_save_bowl_transaction(monkeypatch, finished, failure):
     connection.begin.assert_called_once()
     sql, params = cursor.execute.call_args_list[0].args
     assert "'BOWL40'" in sql and "'split'" in sql
-    assert params == (123, args[1], -6, True, 'spare7_hit', 'now')
+    assert params == (123, args[1], 76, True, 'spare7_hit', 'now')
     if finished and failure != 'insert':
         sql, params = cursor.execute.call_args_list[1].args
         assert 'UPDATE round1_games' in sql

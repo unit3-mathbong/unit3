@@ -19,7 +19,7 @@ try:
         assert response.status_code == 200, response.text
     assert len(response.json()['problem']['play_pins']) == 10
     for turn in range(1, 4):
-        response = api.post(f"/round1/api/games/{game['id']}/bowl", json={'aim': -10, 'turn': turn})
+        response = api.post(f"/round1/api/games/{game['id']}/bowl", json={'aim': 0, 'turn': turn})
         assert response.status_code == 200, response.text
         assert len(response.json()['fallen']) == 0
     assert response.json()['stage'] == 'finished'
