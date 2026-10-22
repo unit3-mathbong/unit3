@@ -122,14 +122,10 @@ it('shows full and split rack counts, IDs, and normalized partial split results'
   render(<BowlingPlay gameId="game" number={1} onRestart={vi.fn()} problem={problem} />);
 
   expect(screen.getByText('핀 10개를 쓰러뜨려 보세요!')).toBeInTheDocument();
-<<<<<<< HEAD
-  await throwAt(90);
-=======
   expect(screen.getByRole('heading', { name: '풀 랙 도전' })).toBeInTheDocument();
   expect(screen.getByText('1, 2, 3, 4, 5, 6, 7, 8, 9, 10')).toBeInTheDocument();
   await throwAt(90);
   expect(screen.getByRole('status')).toHaveTextContent('스트라이크! 10 / 10핀 · +10점');
->>>>>>> jooin
   fireEvent.click(screen.getByText('다음 투구 →'));
 
   expect(screen.getByText('핀 2개를 쓰러뜨려 보세요!')).toBeInTheDocument();
@@ -138,14 +134,6 @@ it('shows full and split rack counts, IDs, and normalized partial split results'
   expect(screen.queryByAltText('1번 핀, 중심 (53, 70)cm')).not.toBeInTheDocument();
   expect((screen.getByRole('slider') as HTMLInputElement).value).toBe('90');
   await throwAt(104);
-<<<<<<< HEAD
-  expect(screen.getByRole('status')).toHaveTextContent('스페어! 10번 핀을 맞혔어요 · +10점');
-  fireEvent.click(screen.getByText('다음 투구 →'));
-
-  expect(screen.getByText('7번 핀을 맞혀 보세요!')).toBeInTheDocument();
-  await throwAt(83);
-  expect(screen.getByRole('status')).toHaveTextContent('7번 핀 옆으로 지나갔어요. 조준선은 핀 줄에서 x = 37.8, 핀은 x = 23 · +0점');
-=======
   expect(screen.getByRole('status')).toHaveTextContent('1 / 2핀 · +5점');
   expect(screen.getByRole('status')).not.toHaveTextContent('성공');
   fireEvent.click(screen.getByText('다음 투구 →'));
@@ -189,5 +177,4 @@ it.each([
   expect(screen.getByText(rack.join(', '))).toBeInTheDocument();
   await throwAt(90);
   expect(screen.getByRole('status')).toHaveTextContent(`${fallen.length} / ${rack.length}핀 · +${points}점`);
->>>>>>> jooin
 });

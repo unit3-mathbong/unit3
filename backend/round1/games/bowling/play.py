@@ -13,10 +13,7 @@ ALL_PINS = [pin['id'] for pin in PINS]
 START_X = 53
 ARROW_RATIO = 5
 ARROW_Y = PINS[-1]['y'] / ARROW_RATIO
-<<<<<<< HEAD
-SPARE_PINS = (7, 8, 9, 10)
-SPARE_POINTS = 10
-=======
+
 SPLIT_PRESETS = (
     (7, 10), (7, 9), (8, 10), (4, 6), (5, 7), (5, 10),
     (4, 7, 10), (6, 7, 10), (7, 8, 10), (7, 9, 10),
@@ -24,7 +21,6 @@ SPLIT_PRESETS = (
 )
 RACK_POOL = (tuple(ALL_PINS), *SPLIT_PRESETS)
 RACK_POINTS = 10
->>>>>>> jooin
 PLAY_BALL_SCALE = .66
 PLAY_BALL_VISUAL_SCALE = .9375
 

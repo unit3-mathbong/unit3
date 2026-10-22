@@ -7,11 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import main
-<<<<<<< HEAD
-from games.bowling.play import ALL_PINS, PINS, PLAY_BALL_SCALE, aim_direction, back_row_x, new_racks, simulate, throw
-=======
 from games.bowling.play import ALL_PINS, PINS, PLAY_BALL_SCALE, PLAY_BALL_VISUAL_SCALE, RACK_POOL, SPLIT_PRESETS, aim_direction, back_row_x, new_racks, simulate, throw, throw_points
->>>>>>> jooin
 
 DIAMETERS = range(12, 25, 2)
 RACKS = [ALL_PINS, [7, 10], [4, 6]]
@@ -278,19 +274,6 @@ def test_scoring_and_persistence_arguments(client, correct_on, last_aim):
     bonus = 10 if correct_on else 0
     assert size['points'] == size['problem']['ball_points'] == bonus
     first_points = len(throw(92, size['problem']['play_ball_diameter']))
-<<<<<<< HEAD
-    for turn, aim in enumerate((92, 104, last_aim), 1):
-        result = client.post(url + '/bowl', json={'aim': aim, 'turn': turn}).json()
-        expected = first_points if turn == 1 else (0 if turn == 3 and last_aim == 90 else 10)
-        assert result['points'] == expected
-    total = first_points + (10 if last_aim == 90 else 20)
-    assert result['score'] == bonus + total
-    assert result['split_points'] == result['pins_total'] == total
-    assert result['max_score'] == 40
-    assert [row[2:5] for row in client.saves] == [
-        (92, first_points == 10, f'pins_{first_points}'), (104, True, 'spare10_hit'),
-        (last_aim, last_aim == 76, 'spare7_hit' if last_aim == 76 else 'spare7_miss')]
-=======
     expected_points = []
     expected_rows = []
     for turn, aim in enumerate((92, 104, last_aim), 1):
@@ -307,7 +290,6 @@ def test_scoring_and_persistence_arguments(client, correct_on, last_aim):
     assert result['split_points'] == result['pins_total'] == total
     assert result['max_score'] == 40
     assert [row[2:5] for row in client.saves] == expected_rows
->>>>>>> jooin
     assert client.saves[-1][5:7] == (bonus, total)
 
 
