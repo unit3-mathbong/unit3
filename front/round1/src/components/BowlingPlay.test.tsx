@@ -9,8 +9,13 @@ afterEach(() => { vi.useRealTimers(); vi.clearAllMocks(); });
 
 const problem = {
   question: '', pins: [], target: 1, target_position: 53, direction: 'right' as const, ball_diameter: 20,
-  play_pins: [{ id: 1, x: 53, y: 70 }, { id: 7, x: 23, y: 124 }, { id: 10, x: 83, y: 124 }],
-  racks: [[1, 7, 10], [10], [7]], start_x: 53, arrow_ratio: 5, arrow_y: 24.8,
+  play_pins: [
+    { id: 1, x: 53, y: 70 },
+    { id: 2, x: 43, y: 88 }, { id: 3, x: 63, y: 88 },
+    { id: 4, x: 33, y: 106 }, { id: 5, x: 53, y: 106 }, { id: 6, x: 73, y: 106 },
+    { id: 7, x: 23, y: 124 }, { id: 8, x: 43, y: 124 }, { id: 9, x: 63, y: 124 }, { id: 10, x: 83, y: 124 },
+  ],
+  racks: [[1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [7, 10], [4, 6]], start_x: 53, arrow_ratio: 5, arrow_y: 24.8,
 };
 
 const answer = (aim: number, turn: number, fallen: number[], points: number): BowlResult => ({
@@ -78,7 +83,7 @@ it('locks an uncertain throw for retry and resets controls only after completion
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
-it('uses server metadata in missions and reports spare gutters separately', async () => {
+it('uses server metadata in missions and reports split gutters separately', async () => {
   vi.useFakeTimers();
   vi.mocked(submitBowl).mockImplementation(async (_, aim, turn) => ({ ...answer(aim, turn, [], 0), gutter: true }));
   render(<BowlingPlay gameId="game" number={1} onRestart={vi.fn()} problem={{ ...problem, start_x: 51, arrow_ratio: 4, arrow_y: 31 }} />);
@@ -110,24 +115,66 @@ it('aims from the fixed centre with an integer slider and completes exactly thre
   expect(screen.getByTestId('score')).toHaveTextContent('13점');
 });
 
-it('turns two and three are spare missions that explain hits and misses', async () => {
+it('shows full and split rack counts, IDs, and normalized partial split results', async () => {
   vi.useFakeTimers();
   vi.mocked(submitBowl).mockImplementation(async (_, aim, turn) =>
-    turn === 1 ? answer(aim, turn, [1, 7, 10], 3) : turn === 2 ? answer(aim, turn, [10], 10) : answer(aim, turn, [], 0));
+    turn === 1 ? answer(aim, turn, problem.racks[0], 10) : turn === 2 ? answer(aim, turn, [10], 5) : answer(aim, turn, [], 0));
   render(<BowlingPlay gameId="game" number={1} onRestart={vi.fn()} problem={problem} />);
 
   expect(screen.getByText('핀 10개를 쓰러뜨려 보세요!')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: '풀 랙 도전' })).toBeInTheDocument();
+  expect(screen.getByText('1, 2, 3, 4, 5, 6, 7, 8, 9, 10')).toBeInTheDocument();
   await throwAt(90);
+  expect(screen.getByRole('status')).toHaveTextContent('스트라이크! 10 / 10핀 · +10점');
   fireEvent.click(screen.getByText('다음 투구 →'));
 
-  expect(screen.getByText('10번 핀을 맞혀 보세요!')).toBeInTheDocument();
+  expect(screen.getByText('핀 2개를 쓰러뜨려 보세요!')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: '스플릿 도전' })).toBeInTheDocument();
+  expect(screen.getByText('7, 10')).toBeInTheDocument();
   expect(screen.queryByAltText('1번 핀, 중심 (53, 70)cm')).not.toBeInTheDocument();
   expect((screen.getByRole('slider') as HTMLInputElement).value).toBe('90');
   await throwAt(104);
-  expect(screen.getByRole('status')).toHaveTextContent('스페어! 10번 핀을 맞혔어요 · +10점');
+  expect(screen.getByRole('status')).toHaveTextContent('1 / 2핀 · +5점');
+  expect(screen.getByRole('status')).not.toHaveTextContent('성공');
   fireEvent.click(screen.getByText('다음 투구 →'));
 
-  expect(screen.getByText('7번 핀을 맞혀 보세요!')).toBeInTheDocument();
+  expect(screen.getByText('4, 6')).toBeInTheDocument();
   await throwAt(83);
-  expect(screen.getByRole('status')).toHaveTextContent('7번 핀 옆으로 지나갔어요. 조준선은 핀 줄에서 x = 37.8, 핀은 x = 23 · +0점');
+  expect(screen.getByRole('status')).toHaveTextContent('0 / 2핀 · +0점');
+});
+
+it('accepts a split first and a full rack later without a fixed sequence', async () => {
+  vi.useFakeTimers();
+  const racks = [[7, 10], problem.racks[0], [4, 6]];
+  vi.mocked(submitBowl).mockImplementation(async (_, aim, turn) => answer(aim, turn, racks[turn - 1], 10));
+  render(<BowlingPlay gameId="game" number={1} onRestart={vi.fn()} problem={{ ...problem, racks }} />);
+  expect(screen.getByText('핀 2개를 쓰러뜨려 보세요!')).toBeInTheDocument();
+  await throwAt(90);
+  expect(screen.getByRole('status')).toHaveTextContent('스플릿 성공! 2 / 2핀 · +10점');
+  for (let turn = 2; turn <= 3; turn++) {
+    fireEvent.click(screen.getByText('다음 투구 →'));
+    const full = turn === 2;
+    expect(screen.getByRole('heading', { name: full ? '풀 랙 도전' : '스플릿 도전' })).toBeInTheDocument();
+    expect(screen.getByText(`핀 ${racks[turn - 1].length}개를 쓰러뜨려 보세요!`)).toBeInTheDocument();
+    await throwAt(90);
+    expect(screen.getByRole('status')).toHaveTextContent(full ? '스트라이크! 10 / 10핀 · +10점' : '스플릿 성공! 2 / 2핀 · +10점');
+  }
+});
+
+it.each([
+  { rack: [4, 7, 10], fallen: [4], points: 3 },
+  { rack: [4, 7, 10], fallen: [4, 7], points: 6 },
+  { rack: [4, 7, 10], fallen: [4, 7, 10], points: 10 },
+  { rack: [4, 6, 7, 10], fallen: [4], points: 2 },
+  { rack: [4, 6, 7, 10], fallen: [4, 6], points: 5 },
+  { rack: [4, 6, 7, 10], fallen: [4, 6, 7], points: 7 },
+  { rack: [4, 6, 7, 10], fallen: [4, 6, 7, 10], points: 10 },
+])('displays larger split IDs and server score $points', async ({ rack, fallen, points }) => {
+  vi.useFakeTimers();
+  vi.mocked(submitBowl).mockResolvedValue(answer(90, 1, fallen, points));
+  render(<BowlingPlay gameId="game" number={1} onRestart={vi.fn()} problem={{ ...problem, racks: [rack, ...problem.racks.slice(0, 2)] }} />);
+  expect(screen.getByText(`핀 ${rack.length}개를 쓰러뜨려 보세요!`)).toBeInTheDocument();
+  expect(screen.getByText(rack.join(', '))).toBeInTheDocument();
+  await throwAt(90);
+  expect(screen.getByRole('status')).toHaveTextContent(`${fallen.length} / ${rack.length}핀 · +${points}점`);
 });

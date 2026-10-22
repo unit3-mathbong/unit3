@@ -13,15 +13,20 @@ ALL_PINS = [pin['id'] for pin in PINS]
 START_X = 53
 ARROW_RATIO = 5
 ARROW_Y = PINS[-1]['y'] / ARROW_RATIO
-SPARE_PINS = (7, 8, 9, 10)
-SPARE_POINTS = 10
+SPLIT_PRESETS = (
+    (7, 10), (7, 9), (8, 10), (4, 6), (5, 7), (5, 10),
+    (4, 7, 10), (6, 7, 10), (7, 8, 10), (7, 9, 10),
+    (4, 6, 7, 10), (4, 6, 8, 10),
+)
+RACK_POOL = (tuple(ALL_PINS), *SPLIT_PRESETS)
+RACK_POINTS = 10
 PLAY_BALL_SCALE = .66
 PLAY_BALL_VISUAL_SCALE = .9375
 
 
 def new_racks(rng: random.Random | None = None) -> list[list[int]]:
     rng = rng or random.Random()
-    return [list(ALL_PINS), *([pin] for pin in rng.sample(SPARE_PINS, 2))]
+    return [list(rack) for rack in rng.sample(RACK_POOL, 3)]
 
 
 def aim_direction(aim: int) -> tuple[float, float]:
@@ -43,7 +48,7 @@ def back_row_x(aim: int) -> float | None:
 
 
 def throw_points(rack: list[int], fallen: list[int]) -> int:
-    return len(fallen) if len(rack) == len(PINS) else SPARE_POINTS * len(fallen)
+    return RACK_POINTS * len(fallen) // len(rack)
 
 
 def simulate(aim: int, diameter: float, standing: list[int] | None = None) -> dict:
