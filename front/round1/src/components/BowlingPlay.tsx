@@ -3,7 +3,10 @@ import { submitBowl } from "../api";
 import type { BowlResult, SplitProblem } from "../types";
 import { ResultScreen } from "./ResultScreen";
 import { PerspectiveLane } from "./PerspectiveLane";
+<<<<<<< HEAD
 import { aimAtRow } from "../aim";
+=======
+>>>>>>> jooin
 
 export function BowlingPlay({ problem, gameId, number, onRestart }: { problem: SplitProblem; gameId: string; number: number; onRestart: () => void }) {
   const [aim, setAim] = useState(90);
@@ -22,18 +25,25 @@ export function BowlingPlay({ problem, gameId, number, onRestart }: { problem: S
   const playDiameter = problem.play_ball_diameter ?? problem.ball_diameter * .66;
   const visualDiameter = problem.play_ball_visual_diameter ?? problem.ball_diameter * .9375;
   const startX = problem.start_x ?? 53;
+<<<<<<< HEAD
   // 투구마다 서 있는 핀: 1투구는 10개, 2·3투구는 스페어 하나
+=======
+  // Each turn uses the full or split rack supplied by the server.
+>>>>>>> jooin
   const rack = problem.racks?.[turn - 1] ?? allPins.map(pin => pin.id);
   const pins = allPins.filter(pin => rack.includes(pin.id));
-  const spare = rack.length === 1 ? pins[0] : undefined;
+  const fullRack = rack.length === 10;
   function resultText(shown: BowlResult) {
-    if (!spare) return `${shown.fallen.length === 10 ? '스트라이크! ' : ''}${shown.fallen.length} / 10핀 · +${shown.points}점`;
-    if (shown.fallen.length) return `스페어! ${spare.id}번 핀을 맞혔어요 · +${shown.points}점`;
     if (shown.gutter) return '거터! 공이 레인 밖으로 나갔어요 · +0점';
+<<<<<<< HEAD
     const projectedX = aimAtRow(startX, shown.aim, spare.y);
     return projectedX === null
       ? `${spare.id}번 핀을 놓쳤어요. 조준 방향이 핀 줄에 닿기 전에 레인 밖으로 나가요 · +0점`
       : `${spare.id}번 핀 옆으로 지나갔어요. 조준선은 핀 줄에서 x = ${Number(projectedX.toFixed(1))}, 핀은 x = ${spare.x} · +0점`;
+=======
+    const cleared = rack.length > 0 && shown.fallen.length === rack.length;
+    return `${cleared ? fullRack ? '스트라이크! ' : '스플릿 성공! ' : ''}${shown.fallen.length} / ${rack.length}핀 · +${shown.points}점`;
+>>>>>>> jooin
   }
   async function roll() {
     if (lock.current || phase !== 'aim') return;
@@ -78,17 +88,24 @@ export function BowlingPlay({ problem, gameId, number, onRestart }: { problem: S
   if (phase === 'finished' && result) return <ResultScreen result={{ ...result, stage: 'finished', correct: true, attempts_used: 3, outcome: 'spare', explanation: result.explanation ?? '' }} number={number} gameId={gameId} onRestart={onRestart} />;
   return <div className="bowling-play">
     <header className="bowl-header">
-      <div><span className="bowl-turn">{turn} / 3 투구</span><h2>{spare ? '스페어 도전' : '몸풀기'}</h2></div>
+      <div><span className="bowl-turn">{turn} / 3 투구</span><h2>{fullRack ? '풀 랙 도전' : '스플릿 도전'}</h2></div>
       <p className="bowl-score" aria-label={`현재 점수 ${score} / 40점`}><strong>{score}</strong> / 40점</p>
     </header>
     <section className="bowl-mission" aria-label="이번 투구 목표">
-      <div className="bowl-objective"><h3>{spare ? `${spare.id}번 핀을 맞혀 보세요!` : '핀 10개를 쓰러뜨려 보세요!'}</h3><span>{spare ? '성공 +10점' : '핀마다 +1점'}</span></div>
+      <div className="bowl-objective"><h3>핀 {rack.length}개를 쓰러뜨려 보세요!</h3><span>모두 쓰러뜨리면 +10점</span></div>
       <dl className="bowl-givens">
         <div><dt>공 출발</dt><dd>x = {startX}</dd></div>
+<<<<<<< HEAD
         {spare && <div><dt>{spare.id}번 핀</dt><dd>x = {spare.x}</dd></div>}
         <div><dt>똑바로</dt><dd>90°</dd></div>
       </dl>
       <p>{spare ? '핀을 향해 투구 각도를 정하세요.' : '화살표를 보고 방향을 정하세요.'}</p>
+=======
+        <div><dt>이번 핀 번호</dt><dd>{rack.join(', ')}</dd></div>
+        <div><dt>똑바로</dt><dd>90°</dd></div>
+      </dl>
+      <p>핀 좌표와 화살표를 보고 투구 각도를 정하세요. 이번 핀 중 쓰러뜨린 비율만큼 최대 10점을 받아요.</p>
+>>>>>>> jooin
     </section>
     <PerspectiveLane pins={pins} diameter={visualDiameter} startX={startX} arrowY={problem.arrow_y ?? 24.8} aim={aim} result={result} elapsed={elapsed} />
     <div className="bowl-controls">

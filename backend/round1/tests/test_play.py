@@ -7,10 +7,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 import main
+<<<<<<< HEAD
 from games.bowling.play import ALL_PINS, PINS, PLAY_BALL_SCALE, aim_direction, back_row_x, new_racks, simulate, throw
+=======
+from games.bowling.play import ALL_PINS, PINS, PLAY_BALL_SCALE, PLAY_BALL_VISUAL_SCALE, RACK_POOL, SPLIT_PRESETS, aim_direction, back_row_x, new_racks, simulate, throw, throw_points
+>>>>>>> jooin
 
 DIAMETERS = range(12, 25, 2)
-RACKS = [ALL_PINS, [10], [7]]
+RACKS = [ALL_PINS, [7, 10], [4, 6]]
 
 
 @pytest.fixture
@@ -39,14 +43,64 @@ def start(client, correct_on=1):
 
 
 def test_racks():
-    for seed in range(50):
-        full, first, second = new_racks(random.Random(seed))
-        assert full == ALL_PINS
-        assert len(first) == len(second) == 1
-        assert first[0] in (7, 8, 9, 10) and second[0] in (7, 8, 9, 10)
-        assert first != second
-        full.clear()
-        assert len(ALL_PINS) == 10
+    assert SPLIT_PRESETS == (
+        (7, 10), (7, 9), (8, 10), (4, 6), (5, 7), (5, 10),
+        (4, 7, 10), (6, 7, 10), (7, 8, 10), (7, 9, 10),
+        (4, 6, 7, 10), (4, 6, 8, 10),
+    )
+    assert RACK_POOL == (tuple(ALL_PINS), *SPLIT_PRESETS)
+    assert len(set(RACK_POOL)) == 13
+    assert [len(rack) for rack in SPLIT_PRESETS] == [2] * 6 + [3] * 4 + [4] * 2
+    assert all(1 not in rack and len(set(rack)) == len(rack) for rack in SPLIT_PRESETS)
+    for index, preset in enumerate(RACK_POOL):
+        rng = MagicMock()
+        selected = [RACK_POOL[(index + offset) % len(RACK_POOL)] for offset in range(3)]
+        rng.sample.return_value = selected
+        racks = new_racks(rng)
+        assert racks == [list(rack) for rack in selected]
+        rng.sample.assert_called_once_with(RACK_POOL, 3)
+        racks[0].clear()
+        assert racks[1:] == [list(rack) for rack in selected[1:]]
+        assert new_racks(rng)[0] == list(preset)
+        assert len(preset) >= 2
+        assert set(preset) <= set(ALL_PINS)
+    seen = set()
+    for seed in range(100):
+        racks = new_racks(random.Random(seed))
+        assert len(racks) == len({tuple(rack) for rack in racks}) == 3
+        assert all(tuple(rack) in RACK_POOL for rack in racks)
+        seen.update(tuple(rack) for rack in racks)
+    assert seen == set(RACK_POOL)
+    assert len(ALL_PINS) == 10
+    assert new_racks(random.Random(42)) == new_racks(random.Random(42))
+
+
+@pytest.mark.parametrize('rack', RACK_POOL)
+def test_normalized_rack_points(rack):
+    for count in range(len(rack) + 1):
+        assert throw_points(list(rack), list(rack[:count])) == 10 * count // len(rack)
+    assert throw_points(list(rack), list(rack)) == 10
+
+
+@pytest.mark.parametrize('rack, expected', [
+    ([4, 7, 10], [3, 6, 10]),
+    ([4, 6, 7, 10], [2, 5, 7, 10]),
+])
+def test_partial_split_scores_discard_fraction(rack, expected):
+    assert [throw_points(rack, rack[:count]) for count in range(1, len(rack) + 1)] == expected
+
+
+def test_geometry_unchanged():
+    expected = [(53, 70), (43, 88), (63, 88), (33, 106), (53, 106),
+                (73, 106), (23, 124), (43, 124), (63, 124), (83, 124)]
+    assert [(p['id'], p['x'], p['y']) for p in PINS] == [
+        (i, x, y) for i, (x, y) in enumerate(expected, 1)]
+    assert (PLAY_BALL_SCALE, PLAY_BALL_VISUAL_SCALE) == (.66, .9375)
+    for rack in RACK_POOL:
+        bodies = simulate(90, 20, list(rack))['frames'][0]['bodies']
+        assert (bodies[0]['x'], bodies[0]['y']) == (53, 0)
+        assert [(b['id'], b['x'], b['y']) for b in bodies[1:]] == [
+            (i, x, y) for i, (x, y) in enumerate(expected, 1) if i in rack]
 
 
 @pytest.mark.parametrize('diameter', DIAMETERS)
@@ -224,6 +278,7 @@ def test_scoring_and_persistence_arguments(client, correct_on, last_aim):
     bonus = 10 if correct_on else 0
     assert size['points'] == size['problem']['ball_points'] == bonus
     first_points = len(throw(92, size['problem']['play_ball_diameter']))
+<<<<<<< HEAD
     for turn, aim in enumerate((92, 104, last_aim), 1):
         result = client.post(url + '/bowl', json={'aim': aim, 'turn': turn}).json()
         expected = first_points if turn == 1 else (0 if turn == 3 and last_aim == 90 else 10)
@@ -235,7 +290,39 @@ def test_scoring_and_persistence_arguments(client, correct_on, last_aim):
     assert [row[2:5] for row in client.saves] == [
         (92, first_points == 10, f'pins_{first_points}'), (104, True, 'spare10_hit'),
         (last_aim, last_aim == 76, 'spare7_hit' if last_aim == 76 else 'spare7_miss')]
+=======
+    expected_points = []
+    expected_rows = []
+    for turn, aim in enumerate((92, 104, last_aim), 1):
+        result = client.post(url + '/bowl', json={'aim': aim, 'turn': turn}).json()
+        rack = RACKS[turn - 1]
+        fallen = throw(aim, size['problem']['play_ball_diameter'], rack)
+        expected = 10 * len(fallen) // len(rack)
+        expected_points.append(expected)
+        expected_rows.append((aim, len(fallen) == len(rack), f'pins_{len(fallen)}'))
+        assert result['points'] == expected
+    assert expected_points[0] == first_points
+    total = sum(expected_points)
+    assert result['score'] == bonus + total
+    assert result['split_points'] == result['pins_total'] == total
+    assert result['max_score'] == 40
+    assert [row[2:5] for row in client.saves] == expected_rows
+>>>>>>> jooin
     assert client.saves[-1][5:7] == (bonus, total)
+
+
+@pytest.mark.parametrize('rack', RACK_POOL)
+def test_api_max_score_for_every_rack(client, monkeypatch, rack):
+    url, _ = start(client)
+    main.sessions[url.rsplit('/', 1)[1]].racks = [list(rack) for _ in range(3)]
+    monkeypatch.setattr(main, 'simulate', lambda aim, diameter, standing: {'fallen': list(standing)})
+    for turn in range(1, 4):
+        result = client.post(url + '/bowl', json={'aim': 90, 'turn': turn}).json()
+        assert result['points'] == 10
+        assert result['pins_total'] == turn * 10
+    assert result['score'] == result['max_score'] == 40
+    assert result['split_points'] == 30
+    assert client.saves[-1][5:7] == (10, 30)
 
 
 @pytest.mark.parametrize('finished', (False, True))

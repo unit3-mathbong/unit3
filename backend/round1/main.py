@@ -71,7 +71,7 @@ def bowl(game_id: str, submission: Throw):
                 "turn": submission.turn, "stage": "finished" if submission.turn == 3 else "playing",
                 "pins_total": total, "ball_points": session.ball_points,
                 "score": session.ball_points + total, "max_score": 40}
-        outcome = f"spare{rack[0]}_{'hit' if fallen else 'miss'}" if len(rack) == 1 else f"pins_{len(fallen)}"
+        outcome = f"pins_{len(fallen)}"
         # Persist before advancing; transaction rollback makes retries safe.
         duration = int((time.monotonic() - session.started_at) * 1000)
         db.save_bowl(session.number, submission.turn, submission.aim, len(fallen) == len(rack), outcome,
@@ -79,7 +79,7 @@ def bowl(game_id: str, submission: Throw):
         if submission.turn == 3:
             data.update(score=session.ball_points + total, ball_points=session.ball_points,
                         split_points=total, duration_ms=duration,
-                        explanation="세 번의 투구 완료! 공 크기 정답 10점 + 1투구 핀 1개당 1점 + 스페어 성공마다 10점, 총 40점 만점이에요.")
+                         explanation="세 번의 투구 완료! 공 크기 정답 10점 + 매 투구 쓰러뜨린 핀 비율에 따라 최대 10점(소수점 버림), 총 40점 만점이에요.")
             session.play_result = data
         session.throws.append(data)
         return data
