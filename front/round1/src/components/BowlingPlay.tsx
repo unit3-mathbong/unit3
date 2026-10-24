@@ -85,12 +85,12 @@ export function BowlingPlay({ problem, gameId, number, onRestart }: { problem: S
       </dl>
       <p>핀 좌표와 화살표를 보고 투구 각도를 정하세요. 이번 핀 중 쓰러뜨린 비율만큼 최대 10점을 받아요.</p>
     </section>
-    <PerspectiveLane pins={pins} diameter={visualDiameter} startX={startX} arrowY={problem.arrow_y ?? 24.8} aim={aim} result={result} elapsed={elapsed} />
+    <PerspectiveLane pins={pins} diameter={visualDiameter} startX={startX} arrowY={problem.arrow_y ?? 24.8} aim={aim} result={result} elapsed={elapsed} onAim={phase === 'aim' && !error ? setAim : undefined} />
     <div className="bowl-controls">
       <label htmlFor="bowl-aim">투구 각도 <strong>{aim}°</strong></label>
       <input id="bowl-aim" type="range" min="0" max="180" step="1" value={aim} aria-valuetext={`${aim}도`} aria-describedby="bowl-aim-help" disabled={phase !== 'aim' || Boolean(error)} onChange={e => setAim(Number(e.target.value))} />
       <div id="bowl-aim-help" className="bowl-directions"><span>0° 왼쪽</span><span>90° 직진</span><span>180° 오른쪽</span></div>
-      <p className={`bowl-feedback ${phase === 'result' ? 'has-result' : ''}`} role="status">{phase === 'result' && result ? resultText(result) : phase === 'rolling' ? '공이 굴러가고 있어요…' : '동그라미는 화살표 줄의 조준점이에요. 그 전에 레인을 벗어나면 보이지 않아요.'}</p>
+      <p className={`bowl-feedback ${phase === 'result' ? 'has-result' : ''}`} role="status">{phase === 'result' && result ? resultText(result) : phase === 'rolling' ? '공이 굴러가고 있어요…' : '레인을 손가락이나 마우스로 끌어서 조준할 수 있어요. 동그라미는 화살표 줄의 조준점이에요.'}</p>
       <div className="bowl-actions">
         <button disabled={phase !== 'aim' || Boolean(error) || aim === 0} onClick={() => setAim(aim - 1)} aria-label="왼쪽으로 1도"><svg className="bowl-step-arrow" viewBox="0 0 24 16" aria-hidden="true"><path d="M21 8H3M9 2L3 8L9 14" /></svg>−1°</button>
         {phase === 'result' ? <button onClick={next}>{turn === 3 ? '볼링 결과 보기' : '다음 투구 →'}</button> : <button onClick={roll} disabled={phase !== 'aim'}>{phase === 'rolling' ? '공이 굴러갑니다…' : error ? '같은 투구 다시 확인' : '공 굴리기!'}</button>}

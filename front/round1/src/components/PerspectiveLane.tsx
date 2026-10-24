@@ -1,6 +1,8 @@
+import { useLayoutEffect, useRef } from 'react';
+import type { PointerEvent } from 'react';
 import type { BowlResult, SplitProblem } from '../types';
-import { cmToPct, laneWidthPct } from '../lane';
-import { aimAtRow, aimDirection } from '../aim';
+import { BALL_START_TOP_PCT, cmToPct, laneWidthPct, pctToCm } from '../lane';
+import { aimAtRow, aimDirection, aimFromPoint } from '../aim';
 import aisle from '../../../shared/school-aisle.png';
 
 // The floor projection shares the aisle's vanishing point with the original lane.
@@ -11,10 +13,55 @@ function projectLane(x: number, y: number) {
   return { x: cmToPct(x, top), y: top, scale: laneWidthPct(top) / 105 };
 }
 
-export function PerspectiveLane({ pins, diameter, startX, arrowY, aim, result, elapsed }: {
+// Clamp away from the horizon and keep targets ahead of the ball.
+function unprojectLane(xPct: number, yPct: number) {
+  const top = Math.min(BALL_START_TOP_PCT, Math.max(60, yPct));
+  return { x: pctToCm(xPct, top), y: Math.max(1, 70 * (39 / (top - 53) - 1)) };
+}
+
+function releasePointer({ element, id }: { element: HTMLDivElement; id: number }) {
+  if (element.hasPointerCapture?.(id)) element.releasePointerCapture(id);
+}
+
+export function PerspectiveLane({ pins, diameter, startX, arrowY, aim, result, elapsed, onAim }: {
   pins: NonNullable<SplitProblem['play_pins']>; diameter: number; startX: number; arrowY: number; aim: number;
-  result: BowlResult | null; elapsed: number;
+  result: BowlResult | null; elapsed: number; onAim?: (aim: number) => void;
 }) {
+  const activePointer = useRef<{ element: HTMLDivElement; id: number } | null>(null);
+  const aimable = Boolean(onAim);
+  useLayoutEffect(() => () => {
+    const active = activePointer.current;
+    activePointer.current = null;
+    if (active) releasePointer(active);
+  }, [aimable]);
+
+  function reaim(event: PointerEvent<HTMLDivElement>) {
+    const box = event.currentTarget.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    const point = unprojectLane((event.clientX - box.left) / box.width * 100, (event.clientY - box.top) / box.height * 100);
+    onAim?.(aimFromPoint(startX, point.x, point.y));
+  }
+  function endDrag(event: PointerEvent<HTMLDivElement>) {
+    const active = activePointer.current;
+    if (active?.id !== event.pointerId) return;
+    activePointer.current = null;
+    releasePointer(active);
+  }
+  const drag = onAim ? {
+    onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0 || activePointer.current) return;
+      event.preventDefault();
+      activePointer.current = { element: event.currentTarget, id: event.pointerId };
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+      reaim(event);
+    },
+    onPointerMove: (event: PointerEvent<HTMLDivElement>) => {
+      if (activePointer.current?.id === event.pointerId) reaim(event);
+    },
+    onPointerUp: endDrag,
+    onPointerCancel: endDrag,
+    onLostPointerCapture: endDrag,
+  } : {};
   const frames = result?.frames;
   const index = frames ? Math.max(0, frames.findIndex(frame => frame.t >= elapsed)) : 0;
   const end = frames?.[elapsed >= (frames.at(-1)?.t ?? 0) ? frames.length - 1 : index];
@@ -33,7 +80,7 @@ export function PerspectiveLane({ pins, diameter, startX, arrowY, aim, result, e
   const markerX = aimAtRow(startX, aim, arrowY);
   const mark = projectLane(markerX ?? startX, arrowY);
   const guideEnd = projectLane(startX + distance * dx, distance * dy);
-  return <div className="perspective-lane" style={{ backgroundImage: `url(${aisle})` }} aria-label="학교 복도 볼링 레인, 가로 좌표 0부터 105cm">
+  return <div className={`perspective-lane${onAim ? ' is-aimable' : ''}`} {...drag} style={{ backgroundImage: `url(${aisle})` }} aria-label="학교 복도 볼링 레인, 가로 좌표 0부터 105cm">
     <span className="arrow-row-label" style={{ top: `${mark.y}%` }}>화살표 줄</span>
     {!result && <svg className="aim-projection" style={{ zIndex: 1 }} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
       <path d={`M${near.x} ${near.y} L${guideEnd.x} ${guideEnd.y}`} />

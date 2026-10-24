@@ -5,7 +5,7 @@ import { submitBowl } from '../api';
 import type { BowlResult } from '../types';
 
 vi.mock('../api', () => ({ submitBowl: vi.fn() }));
-afterEach(() => { vi.useRealTimers(); vi.clearAllMocks(); });
+afterEach(() => { vi.useRealTimers(); vi.clearAllMocks(); vi.restoreAllMocks(); });
 
 const problem = {
   question: '', pins: [], target: 1, target_position: 53, direction: 'right' as const, ball_diameter: 20,
@@ -20,6 +20,76 @@ const problem = {
 
 const answer = (aim: number, turn: number, fallen: number[], points: number): BowlResult => ({
   aim, turn, fallen, points, pins_total: 0, stage: turn === 3 ? 'finished' : 'playing', score: 13,
+});
+
+function dragFloor(container: HTMLElement) {
+  const rect = { left: 0, top: 0, width: 600, height: 448 } as DOMRect;
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(rect);
+  const floor = container.querySelector('.perspective-lane')!;
+  const top = 53 + 39 / 2;
+  const left = 49 + (73 / 105 - .5) * 76 / 2;
+  const point = { clientX: left / 100 * rect.width, clientY: top / 100 * rect.height, pointerId: 1, button: 0, buttons: 1 };
+  return { floor, point };
+}
+
+it('syncs the slider and guide with dragging and submits only on explicit throw', async () => {
+  vi.useFakeTimers();
+  vi.mocked(submitBowl).mockImplementation(async (_, aim, turn) => answer(aim, turn, [], 0));
+  const { container } = render(<BowlingPlay problem={problem} gameId="game" number={1} onRestart={vi.fn()} />);
+  const { floor, point } = dragFloor(container);
+  const initialGuide = floor.querySelector('path')!.getAttribute('d');
+  fireEvent.pointerDown(floor, point);
+  fireEvent.pointerUp(floor, point);
+  expect(screen.getByRole('slider')).toHaveValue('106');
+  expect(screen.getByRole('slider')).toHaveAccessibleName('투구 각도 106°');
+  expect(floor.querySelector('path')!.getAttribute('d')).not.toBe(initialGuide);
+  expect(submitBowl).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByRole('slider'), { target: { value: '90' } });
+  expect(floor.querySelector('path')).toHaveAttribute('d', initialGuide);
+  fireEvent.pointerDown(floor, point);
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '공 굴리기!' })); });
+  expect(submitBowl).toHaveBeenCalledWith('game', 106, 1);
+});
+
+it('blocks dragging while rolling and showing results, and resets stale drags for the next turn', async () => {
+  vi.useFakeTimers();
+  vi.mocked(submitBowl).mockImplementation(async (_, aim, turn) => answer(aim, turn, [], 0));
+  const { container } = render(<BowlingPlay problem={problem} gameId="game" number={1} onRestart={vi.fn()} />);
+  const { floor, point } = dragFloor(container);
+  fireEvent.pointerDown(floor, point);
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '공 굴리기!' })); });
+  expect(floor).not.toHaveClass('is-aimable');
+  fireEvent.pointerDown(floor, { ...point, clientX: 100 });
+  fireEvent.pointerMove(floor, { ...point, clientX: 100 });
+  expect(screen.getByRole('slider')).toHaveValue('106');
+  expect(screen.getByRole('slider')).toBeDisabled();
+  await act(async () => { vi.advanceTimersByTime(1400); });
+  fireEvent.pointerDown(floor, { ...point, clientX: 100 });
+  fireEvent.pointerMove(floor, { ...point, clientX: 100 });
+  expect(floor).not.toHaveClass('is-aimable');
+  expect(screen.getByRole('slider')).toHaveValue('106');
+  fireEvent.click(screen.getByText('다음 투구 →'));
+  expect(floor).toHaveClass('is-aimable');
+  fireEvent.pointerMove(floor, point);
+  expect(screen.getByRole('slider')).toHaveValue('90');
+  fireEvent.pointerDown(floor, point);
+  expect(screen.getByRole('slider')).toHaveValue('106');
+});
+
+it('blocks drag changes after an error and retries the original angle', async () => {
+  vi.mocked(submitBowl).mockRejectedValue(new Error('offline'));
+  const { container } = render(<BowlingPlay problem={problem} gameId="game" number={1} onRestart={vi.fn()} />);
+  const { floor, point } = dragFloor(container);
+  fireEvent.pointerDown(floor, point);
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: '공 굴리기!' })); });
+  expect(screen.getByRole('alert')).toBeInTheDocument();
+  expect(floor).not.toHaveClass('is-aimable');
+  fireEvent.pointerMove(floor, { ...point, clientX: 100 });
+  fireEvent.pointerDown(floor, { ...point, clientX: 100 });
+  expect(screen.getByRole('slider')).toHaveValue('106');
+  expect(screen.getByRole('slider')).toBeDisabled();
+  await act(async () => { fireEvent.click(screen.getByText('같은 투구 다시 확인')); });
+  expect(submitBowl).toHaveBeenNthCalledWith(2, 'game', 106, 1);
 });
 
 it.each([
