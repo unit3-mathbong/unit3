@@ -23,6 +23,10 @@ RACK_POOL = (tuple(ALL_PINS), *SPLIT_PRESETS)
 RACK_POINTS = 10
 PLAY_BALL_SCALE = .66
 PLAY_BALL_VISUAL_SCALE = .9375
+PIT_Y = PINS[-1]['y']  # the lane ends at the back row; past it the ball drops into the pit
+FLOOR_MARGIN = 20.  # cm past a lane edge: far enough for a gutter ball to leave the drawn floor
+SETTLE = .6  # seconds a struck pin needs to finish tipping over
+PIT_ROLL = .5  # seconds the ball keeps rolling past the pins before the replay cuts
 
 
 def new_racks(rng: random.Random | None = None) -> list[list[int]]:
@@ -126,8 +130,18 @@ def simulate(aim: int, diameter: float, standing: list[int] | None = None) -> di
                     body['fallen'] = True
                     body['angle'] = math.atan2(sign * nx, sign * ny)
                     contacts.append({"pin": body['id'], "from": b['id'] if body is a else a['id'], "t": round((step + 1) * dt, 4)})
+    # Replay only the part worth watching: the ball rolls on a little past the pins before
+    # the cut, a gutter ball cuts as soon as it leaves the drawn floor, and either way the
+    # last pin it touched gets time to finish falling.
+    gone = next((frame['t'] + (PIT_ROLL if frame['bodies'][0]['y'] > PIT_Y else 0.)
+                 for frame in frames
+                 if frame['bodies'][0]['y'] > PIT_Y
+                 or not -FLOOR_MARGIN <= frame['bodies'][0]['x'] <= 105 + FLOOR_MARGIN),
+                frames[-1]['t'])
+    end = max(gone, max((contact['t'] for contact in contacts), default=0.) + SETTLE)
+    frames = [frame for frame in frames if frame['t'] <= end]
     return {"fallen": [b['id'] for b in bodies if b['id'] and b['fallen']],
-            "frames": frames, "contacts": contacts, "duration": 4., "gutter": gutter}
+            "frames": frames, "contacts": contacts, "duration": frames[-1]['t'], "gutter": gutter}
 
 
 def throw(aim: int, diameter: float, standing: list[int] | None = None) -> list[int]:
