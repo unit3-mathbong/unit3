@@ -7,6 +7,9 @@ const next = document.querySelector('#next');
 const status = document.querySelector('#status');
 const welcome = document.querySelector('#welcome');
 const start = document.querySelector('#start');
+const selection = document.querySelector('#location-selection');
+let finishedRounds = new Set();
+let opening = false;
 const rankingScreen = document.querySelector('#ranking-screen');
 const registrationScreen = document.querySelector('#registration-screen');
 // Header wrapping and error messages change the available frame height.
@@ -40,17 +43,21 @@ async function api(path, body) {
 }
 async function show() {
   const session = await api(`/sessions/${sessionId}`);
-  round = session.next_round;
+  finishedRounds = new Set(session.results.map(result => result.round_no));
+  selection.hidden = true;
   recordId = null;
+  recordProof = null;
   next.hidden = true;
   status.textContent = '';
-  if (round === 4) {
+  if (finishedRounds.size === 3) {
     const enteringResults = !completed;
     completed = true;
     game.hidden = true;
     game.src = 'about:blank';
     welcome.hidden = true;
     registrationScreen.hidden = false;
+    rankingScreen.hidden = false;
+    await loadRankings();
     document.querySelector('#final-scores').textContent = session.results.map(r => `${names[r.round_no - 1]} ${r.score}점`).join(' · ');
     document.querySelector('#registration-form').hidden = Boolean(session.registration);
     document.querySelector('#finish-home').hidden = !session.registration;
@@ -68,15 +75,41 @@ async function show() {
     return;
   }
   welcome.hidden = true;
-  game.hidden = false;
-  document.querySelector('#progress').textContent = `${round} / 3 ROUND · ${names[round - 1]}`;
-  // Do not mount a game (or start its timers) until the introduction ends.
+  game.hidden = true;
   game.src = 'about:blank';
-  await explain(`round${round}`);
-  game.src = `/round${round}/`;
-  window.scrollTo({top:0,behavior:'instant'});
-  game.focus({preventScroll:true});
+  registrationScreen.hidden = true;
+  rankingScreen.hidden = true;
+  selection.hidden = false;
+  document.querySelector('#progress').textContent = `탐방 장소 선택 · ${finishedRounds.size} / 3 완료`;
+  selection.querySelectorAll('button').forEach(button => {
+    button.hidden = finishedRounds.has(Number(button.dataset.round));
+    button.disabled = false;
+  });
+  selection.querySelector('button:not([hidden])')?.focus();
 }
+selection.querySelectorAll('button').forEach(button => {
+  button.onclick = async () => {
+    const selected = Number(button.dataset.round);
+    if (opening || finishedRounds.has(selected)) return;
+    opening = true;
+    selection.querySelectorAll('button').forEach(item => { item.disabled = true; });
+    try {
+      round = selected;
+      await explain(`round${round}`);
+      selection.hidden = true;
+      game.hidden = false;
+      document.querySelector('#progress').textContent = `${names[round - 1]} · ${finishedRounds.size} / 3 완료`;
+      game.src = `/round${round}/`;
+      window.scrollTo({top:0,behavior:'instant'});
+      game.focus({preventScroll:true});
+    } catch (error) { status.textContent = error.message; }
+    finally {
+      opening = false;
+      selection.querySelectorAll('button').forEach(item => { item.disabled = false; });
+    }
+  };
+});
+
 start.onclick = async () => {
   if (completed) { goHome(); return; }
   start.disabled = true;
@@ -92,7 +125,7 @@ window.addEventListener('message', event => {
   const sameRecord = recordId === event.data.recordId;
   recordId = event.data.recordId;
   recordProof = typeof event.data.proof === 'string' ? event.data.proof : sameRecord ? recordProof : null;
-  next.textContent = round === 3 ? '전체 결과 · 랭킹 등록 →' : `${round + 1}라운드 ${names[round]} →`;
+  next.textContent = '다음';
   next.hidden = false;
   if (event.data.advance === true && !next.disabled) next.click();
 });
@@ -102,7 +135,7 @@ next.onclick = async () => {
     await api(`/sessions/${sessionId}/rounds/${round}`, {record_id: recordId, proof: recordProof});
     await show();
   } catch (error) {
-    status.textContent = `${error.message} 상단의 다음 라운드 버튼을 눌러 재시도할 수 있습니다.`;
+    status.textContent = `${error.message} 상단의 이동 버튼을 눌러 재시도할 수 있습니다.`;
     game.contentWindow?.postMessage({type:'round-transition-error', message:status.textContent}, location.origin);
     status.setAttribute('role','alert');
     status.scrollIntoView({block:'center'});
@@ -112,6 +145,10 @@ next.onclick = async () => {
 };
 function goHome() {
   completed = false;
+  selection.hidden = true;
+  finishedRounds = new Set();
+  recordId = null;
+  recordProof = null;
   sessionId = null;
   sessionStorage.removeItem('math-session');
   game.hidden = true;
@@ -124,7 +161,7 @@ function goHome() {
   welcome.querySelector('h1').innerHTML = homeTitle;
   welcome.querySelectorAll('p').forEach((p, i) => { p.textContent = homeParagraphs[i]; });
   start.textContent = '등교! 챌린지 시작 →';
-  document.querySelector('#progress').textContent = '볼링 → 야구 → 농구';
+  document.querySelector('#progress').textContent = '자유롭게 학교 탐방';
   status.textContent = '';
 }
 async function loadRankings() {

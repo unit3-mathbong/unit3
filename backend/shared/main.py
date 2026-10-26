@@ -139,8 +139,6 @@ def finish(session_id: str, round_no: int, result: Result):
             if existing['record_id'] != result.record_id:
                 raise HTTPException(409, '이미 다른 기록으로 완료한 라운드입니다.')
             return {'ok': True}
-        if current['next_round'] != round_no:
-            raise HTTPException(409, '이전 라운드를 먼저 완료해 주세요.')
         if round_no == 1:
             cursor.execute('SELECT public_id FROM round1_games WHERE id=%s', (result.record_id,))
             owned = cursor.fetchone()
@@ -164,7 +162,10 @@ def finish(session_id: str, round_no: int, result: Result):
             raise HTTPException(409, '이미 연결된 게임 기록입니다.')
         cursor.execute('INSERT INTO session_results (session_id, round_no, record_id, score) VALUES (%s,%s,%s,%s)',
                        (session_id, round_no, result.record_id, record['score']))
-        cursor.execute('UPDATE game_sessions SET next_round=%s, finished_at=IF(%s=3, CURRENT_TIMESTAMP(3), NULL) WHERE id=%s',
-                       (round_no + 1, round_no, session_id))
+        cursor.execute('SELECT round_no FROM session_results WHERE session_id=%s', (session_id,))
+        finished = {row['round_no'] for row in cursor.fetchall()}
+        next_round = next((number for number in (1, 2, 3) if number not in finished), 4)
+        cursor.execute('UPDATE game_sessions SET next_round=%s, finished_at=IF(%s=4, CURRENT_TIMESTAMP(3), NULL) WHERE id=%s',
+                       (next_round, next_round, session_id))
         db.commit()
     return {'ok': True}

@@ -12,3 +12,21 @@ iframe#game{height:calc(100dvh - var(--shell-top,72px))}
   #welcome button{display:block;width:100%;margin:16px 0 0;min-height:48px}
   #status:not(:empty){font-size:12px;line-height:1.6;padding:8px 12px}
 }
+
+#location-selection{min-height:calc(100dvh - var(--shell-top,72px));padding:clamp(28px,8vh,90px) 24px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:24px;background:linear-gradient(#fffbeacc,#fffbea88),url('/school-bg.png') center/cover}
+#location-selection button{width:min(680px,100%);min-height:88px;padding:24px 32px;text-align:left;font-size:clamp(18px,3vw,28px);border:3px solid #193d57;box-shadow:6px 6px #193d57;background:#fffbea}
+#location-selection button[data-round="1"]{border-left:14px solid #54cc52}
+#location-selection button[data-round="2"]{border-left:14px solid #ee9944}
+#location-selection button[data-round="3"]{border-left:14px solid #398fc1}
+#location-selection button:hover{background:#e9f4d4}
+#location-selection button:focus-visible{outline:4px solid #193d57;outline-offset:5px}
+@media(max-width:600px){#location-selection{gap:20px;padding:24px 20px}#location-selection button{min-height:76px;padding:20px}}
+
+#location-selection{position:relative;padding-bottom:230px}
+#location-selection button{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.location-ball{width:52px;height:52px;flex:none}
+.selection-guide{position:absolute;right:24px;bottom:16px;display:flex;align-items:center;gap:18px;max-width:calc(100% - 48px);pointer-events:none}
+.selection-guide p{position:relative;margin:0;padding:18px 22px;background:#fffbea;border:3px solid #193d57;box-shadow:4px 4px #236b8b;color:#193d57;line-height:1.7}
+.selection-guide p:after{content:'';position:absolute;right:-10px;top:calc(50% - 8px);width:14px;height:14px;background:#fffbea;border-top:3px solid #193d57;border-right:3px solid #193d57;transform:rotate(45deg)}
+.selection-guide img{width:220px;height:160px;object-fit:contain;filter:drop-shadow(3px 4px 0 #193d5740)}
+@media(max-width:600px){#location-selection{padding-bottom:160px}.location-ball{width:40px;height:40px}.selection-guide{right:16px;bottom:12px;gap:12px;max-width:calc(100% - 32px)}.selection-guide p{padding:12px;font-size:12px}.selection-guide img{width:100px;height:110px}}

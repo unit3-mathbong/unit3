@@ -68,7 +68,7 @@ def simulate(aim: int, diameter: float, standing: list[int] | None = None) -> di
     # Equal drag on both velocity components preserves the aim slope until impact.
     bodies = [dict(id=0, x=float(aim), y=0., vx=0., vy=105., r=diameter / 2,
                    mass=6., fallen=False, tilt=0., angle=0.)]
-    bodies += [dict(**pin, vx=0., vy=0., r=6., mass=1., fallen=False, tilt=0., angle=0.)
+    bodies += [dict(**pin, vx=0., vy=0., r=6., mass=1.6, fallen=False, tilt=0., angle=0., omega=0.)
                for pin in PINS if pin['id'] in standing]
     frames = []
     contacts = []
@@ -82,11 +82,24 @@ def simulate(aim: int, diameter: float, standing: list[int] | None = None) -> di
         for body in bodies:
             body['x'] += body['vx'] * dt
             body['y'] += body['vy'] * dt
-            drag = math.exp(-(.12 if body['id'] == 0 else 1.8) * dt)
+            if body['id'] == 0:
+                drag = math.exp(-.12 * dt)
+            else:
+                # Coulomb friction brings pins to rest instead of letting them drift forever.
+                speed = math.hypot(body['vx'], body['vy'])
+                friction = 65. if body['tilt'] >= .95 else 28.
+                drag = max(0., 1 - friction * dt / speed) if speed else 0.
+                if body['fallen'] and body['tilt'] < 1:
+                    theta = body['tilt'] * math.pi / 2
+                    # Gravity accelerates the fall about the base (length in cm).
+                    body['omega'] += (3 * 981 / (2 * 38) * math.sin(theta) - 1.4 * body['omega']) * dt
+                    body['tilt'] = min(1., body['tilt'] + body['omega'] * dt / (math.pi / 2))
+                    if body['tilt'] == 1:
+                        body['omega'] = 0.
+                        body['vx'] *= .65
+                        body['vy'] *= .65
             body['vx'] *= drag
             body['vy'] *= drag
-            if body['fallen']:
-                body['tilt'] = min(1., body['tilt'] + dt * 4)
         # Solve simultaneous contacts from one velocity snapshot. Applying each
         # impulse immediately would favour one side of a symmetric pin rack.
         changes = [[0., 0., 0., 0.] for _ in bodies]
@@ -95,6 +108,9 @@ def simulate(aim: int, diameter: float, standing: list[int] | None = None) -> di
             for j in range(i + 1, len(bodies)):
                 b = bodies[j]
                 if gutter and a['id'] == 0:
+                    continue
+                # A ball can roll over a fully flattened pin instead of bulldozing it.
+                if a['id'] == 0 and b['tilt'] >= .95:
                     continue
                 dx, dy = b['x'] - a['x'], b['y'] - a['y']
                 distance = math.hypot(dx, dy)
@@ -110,7 +126,8 @@ def simulate(aim: int, diameter: float, standing: list[int] | None = None) -> di
                 speed = (b['vx'] - a['vx']) * nx + (b['vy'] - a['vy']) * ny
                 if speed >= 0:
                     continue
-                impulse = -1.55 * speed / inverse
+                restitution = .38 if a['id'] == 0 else .3
+                impulse = -(1 + restitution) * speed / inverse
                 changes[i][0] -= impulse * nx / a['mass']
                 changes[i][1] -= impulse * ny / a['mass']
                 changes[j][0] += impulse * nx / b['mass']
@@ -123,9 +140,10 @@ def simulate(aim: int, diameter: float, standing: list[int] | None = None) -> di
             body['y'] += y
         for a, b, impulse, nx, ny in impacts:
             for body, sign in ((a, -1), (b, 1)):
-                # Small balls can tip the last pin through a weaker chain impact.
-                if body['id'] and not body['fallen'] and impulse > 3:
+                if body['id'] and not body['fallen'] and impulse / body['mass'] > 8:
                     body['fallen'] = True
+                    body['omega'] = min(5., impulse * 18 / (body['mass'] * 38 ** 2 / 3))
+                    body['tilt'] = .025
                     body['angle'] = math.atan2(sign * nx, sign * ny)
                     contacts.append({"pin": body['id'], "from": b['id'] if body is a else a['id'], "t": round((step + 1) * dt, 4)})
     # Replay only the part worth watching: the ball rolls on a little past the pins before
