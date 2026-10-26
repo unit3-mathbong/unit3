@@ -118,7 +118,7 @@ function FieldMap({ problem, solved, flight, success }) {
   const landing = { x: start.x + (end.x - start.x) * ratio, y: start.y + (end.y - start.y) * ratio };
   const diagonal = solved ? `${problem.answer} m` : '? m';
   return <section className={`field-map clean-field${topView ? ' top-view' : ''}`} aria-label="송구 거리를 찾는 야구장 지도">
-    <div className="map-topline"><span>LIVE FIELD</span><b>{flight && !solved ? '송구 중! 포수에게 닿을까요?' : solved ? success ? 'OUT! 정확한 송구로 수비 성공!' : 'SAFE! 다음 수비를 준비해요' : '주자가 달려오기 전, 송구 작전을 세워요'}</b></div>
+    <div className="map-topline"><span>{topView ? 'PLAN VIEW' : 'LIVE FIELD'}</span><b>{flight && !solved ? '송구 중! 포수에게 닿을까요?' : solved ? success ? 'OUT! 정확한 송구로 수비 성공!' : 'SAFE! 다음 수비를 준비해요' : '주자가 달려오기 전, 송구 작전을 세워요'}</b></div>
     <button className="baseball-view-toggle" aria-pressed={topView} disabled={flight !== null && !solved} onClick={() => setTopView(value => !value)}>{topView ? '기본으로 보기' : '평면으로 보기'}</button>
     <div className={`field-stage ${flight && !solved ? 'is-throwing' : ''}`}>
       <svg className="route-map" viewBox={`0 0 520 ${FIELD_HEIGHT}`} role="img" aria-label={`가로 ${problem.a} m, 세로 ${problem.b} m인 직각삼각형. 대각선 송구 거리는 ${solved ? `${problem.answer} m` : '아직 모릅니다'}.`}>

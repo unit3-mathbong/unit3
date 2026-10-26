@@ -97,6 +97,15 @@ body .clean-field .route-label{font-size:12px!important;stroke-width:4px}
 body .clean-field .label-diagonal{text-anchor:start}
 body .clean-field .label-vertical{text-anchor:middle}
 body .clean-field .route-line{stroke-width:2;opacity:.8}
+body .clean-field.top-view .field-stage{
+  background-color:#fffdf4;
+  background-image:linear-gradient(#193d5710 1px,transparent 1px),linear-gradient(90deg,#193d5710 1px,transparent 1px);
+  background-position:center;
+  background-size:24px 24px;
+}
+body .clean-field.top-view .route-line{stroke-width:3;opacity:1}
+body .clean-field.top-view .label-vertical{text-anchor:end}
+body .clean-field.top-view .label-diagonal{fill:#b34e20}
 @media(max-width:600px){body .clean-field .pixel-person{transform:scale(.7);transform-origin:bottom center}body .clean-field .player-pin>b{top:0;font-size:12px}body .clean-field .map-topline{font-size:12px;flex-wrap:wrap}}
 /* Responsive touch layout shared by the isolated round documents. */
 .touch-aim{display:none;gap:10px;min-width:0}
