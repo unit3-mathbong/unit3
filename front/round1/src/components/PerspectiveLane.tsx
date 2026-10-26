@@ -37,6 +37,8 @@ export function PerspectiveLane({ pins, diameter, aim, result, elapsed, view = '
     {!result && pins.map(pin=><text key={pin.id} x={pin.x} y={140-pin.y-9} textAnchor="middle">({pin.x}, {pin.y})</text>)}
     <text x="52" y="163" textAnchor="middle">좌표 단위 cm · 공 출발 ({aim}, 0)</text>
   </svg>;
+  const [from, to] = [start?.bodies[0], end?.bodies[0]];
+  const drift = from && to && (to.x !== from.x || to.y !== from.y) ? [to.x-from.x,to.y-from.y] : [0,1];
   const near = projectLane(aim, 0), far = projectLane(aim, 140);
   return <div className="perspective-lane" style={{ backgroundImage: `url(${aisle})` }} aria-label="학교 복도 볼링 좌표평면">
     <svg className="floor-grid" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="바닥 X Y 좌표축과 10cm 격자">
@@ -52,8 +54,27 @@ export function PerspectiveLane({ pins, diameter, aim, result, elapsed, view = '
       // Pin artwork is 10% smaller; ball diameter is already the final visual size.
       const width = (ball ? diameter : 12) * point.scale;
       const original = pins.find(pin => pin.id === body.id);
+      // Rolling away from the camera: the surface travels over the leading edge, one turn
+      // per circumference, along the heading on screen rather than spinning in place.
+      // Integrate the travelled path, including deflection, rather than displacement.
+      let travelled = 0;
+      let previous = frames?.[0]?.bodies.find(item => item.id === 0);
+      for (const frame of frames ?? []) {
+        if (frame.t > elapsed) break;
+        const current = frame.bodies.find(item => item.id === 0);
+        if (previous && current) travelled += Math.hypot(current.x - previous.x, current.y - previous.y);
+        previous = current;
+      }
+      if (ball && previous) travelled += Math.hypot(body.x - previous.x, body.y - previous.y);
+      const roll = 100 * travelled / (Math.PI * diameter) % 100;
+      const ahead = projectLane(body.x + drift[0], body.y + drift[1]);
+      const heading = Math.atan2((ahead.x - point.x) * (1200 / 896), point.y - ahead.y) * 180 / Math.PI;
       return <div key={body.id} className={`perspective-body ${ball ? 'is-ball' : 'is-pin'}`} style={{ left: `${point.x}%`, top: `${point.y}%`, width: `${width}%`, zIndex: Math.round(1000 - body.y) }}>
-        <img src={ball ? '/sprites/ball.png' : '/sprites/pin.png'} alt={ball ? '볼링공' : `${body.id}번 핀, 중심 (${original?.x}, ${original?.y})cm`} style={{ transformOrigin: ball ? undefined : '50% 100%', transform: ball ? `rotate(${body.y * 5}deg)` : `rotate(${body.tilt * (Math.sin(body.angle) < 0 ? -85 : 85)}deg) scaleY(${1 - body.tilt * .35})` }} />
+        <img src={ball ? '/sprites/ball.png' : '/sprites/pin.png'} alt={ball ? '볼링공' : `${body.id}번 핀, 중심 (${original?.x}, ${original?.y})cm`} style={{ transformOrigin: ball ? undefined : '50% 100%', transform: ball ? undefined : `rotate(${body.tilt * (Math.sin(body.angle) < 0 ? -85 : 85)}deg) scaleY(${1 - body.tilt * .35})` }} />
+        {ball && <span className="ball-skin" aria-hidden="true" style={{ transform: `rotate(${heading}deg)` }}>
+          <img src="/sprites/ball.png" alt="" style={{ transform: `translateY(${-roll}%)` }} />
+          <img src="/sprites/ball.png" alt="" style={{ transform: `translateY(${100 - roll}%)` }} />
+        </span>}
       </div>;
     })}
     <div className="perspective-scale">{[0, 25, 50, 75, 105].map(x => <span key={x} style={{ left: `${projectLane(x, 0).x}%` }}>{x}</span>)}</div>

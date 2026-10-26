@@ -52,8 +52,9 @@ function TutorialVideo({ onFinish }) {
 const FIELD_HEIGHT = 520 * 896 / 1200;
 const FIELD = {
   start: { x: 197, y: 364 },
-  end: { x: 34, y: 168 },
-  corner: { x: 407, y: 147 },
+  end: { x: 407, y: 147 },
+  runner: { x: 34, y: 168 },
+  corner: { x: 197, y: 147 },
 };
 const depthScale = (y) => .55 + .55 * Math.max(0, Math.min(1, (y - 145) / 220));
 const pinStyle = ({ x, y }) => ({
@@ -61,7 +62,7 @@ const pinStyle = ({ x, y }) => ({
   transform: `translate(-50%, -100%) scale(${depthScale(y)})`,
 });
 
-function ThrowAnimation({ start, landing, end, isOut }) {
+function ThrowAnimation({ start, landing, end, runner, isOut, topView }) {
   const [progress, setProgress] = useState(0);
   useEffect(() => {
     let frame;
@@ -77,7 +78,7 @@ function ThrowAnimation({ start, landing, end, isOut }) {
   }, []);
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const t = reduced ? 1 : Math.min(progress / .88, 1);
-  const point = (p) => ({ x: start.x + (landing.x - start.x) * p, y: start.y + (landing.y - start.y) * p - 20 * depthScale(start.y + (landing.y - start.y) * p) - 55 * Math.sin(Math.PI * p) });
+  const point = (p) => ({ x: start.x + (landing.x - start.x) * p, y: start.y + (landing.y - start.y) * p - (topView ? 0 : 20 * depthScale(start.y + (landing.y - start.y) * p) + 55 * Math.sin(Math.PI * p)) });
   const ball = point(t);
   const scale = depthScale(start.y + (landing.y - start.y) * t) * .65;
   // A safe runner reaches the base before the ball; an out runner stops short.
@@ -91,7 +92,7 @@ function ThrowAnimation({ start, landing, end, isOut }) {
       <circle cx="-4" cy="-5" r="3" fill="#fff" />
     </g>
     {t === 1 && <circle className="catch-ring" cx={landing.x} cy={landing.y - 20 * depthScale(landing.y)} r="14" fill="none" stroke="#fffbea" strokeWidth="4" />}
-    <g className={`base-runner ${isOut ? 'runner-out' : 'runner-safe'}`} transform={`translate(${FIELD.corner.x + (end.x + 10 - FIELD.corner.x) * runnerProgress} ${FIELD.corner.y + (end.y - FIELD.corner.y) * runnerProgress}) scale(${depthScale(end.y)}) translate(0 -24)`}>
+    <g className={`base-runner ${isOut ? 'runner-out' : 'runner-safe'}`} transform={`translate(${runner.x + (end.x - 10 - runner.x) * runnerProgress} ${runner.y + (end.y - runner.y) * runnerProgress}) scale(${depthScale(runner.y + (end.y - runner.y) * runnerProgress)}) translate(0 -24)`}>
       <circle cy="-12" r="7" fill="#f3be8d" stroke="#193d57" strokeWidth="2" />
       <path d={`M0 -4 L0 12 M-10 ${runnerProgress === 1 ? -12 : 2} L0 0 L10 ${runnerProgress === 1 ? -12 : Math.sin(runnerProgress * 50) * 7} M0 12 L-8 ${22 + Math.sin(runnerProgress * 50) * 5} M0 12 L8 ${22 - Math.sin(runnerProgress * 50) * 5}`} fill="none" stroke="#193d57" strokeWidth="5" />
       <path d="M0 -3 V10" stroke="#ef8d38" strokeWidth="8" />
@@ -100,31 +101,45 @@ function ThrowAnimation({ start, landing, end, isOut }) {
 }
 
 function FieldMap({ problem, solved, flight, success }) {
-  const { start, end, corner } = FIELD;
+  const [topView, setTopView] = useState(false);
+  const unit = Math.min(290 / problem.a, 220 / problem.b);
+  // Both views use the same ground coordinates: me=(0,0), runner=(0,b), friend=(a,b).
+  const project = (x, y) => {
+    if (topView) return {x: 100 + x * unit, y: 330 - y * unit};
+    const depth = y / problem.b;
+    const scale = 1 / (1 + .6 * depth);
+    return {x: 197 - 163 * depth + x / problem.a * 373 * 1.6 * scale, y: 364 - 196 * depth};
+  };
+  const start = project(0, 0), runner = project(0, problem.b), end = project(problem.a, problem.b);
+  const corner = runner;
+  const square = [project(0, problem.b - problem.b * .08), project(problem.a * .08, problem.b - problem.b * .08), project(problem.a * .08, problem.b)];
+  const playerStyle = point => topView ? {...pinStyle(point), transform: 'translate(-50%, -100%) scale(.65)'} : pinStyle(point);
   const ratio = flight ? Math.min(1.35, flight.distance / problem.answer) : 0;
   const landing = { x: start.x + (end.x - start.x) * ratio, y: start.y + (end.y - start.y) * ratio };
   const diagonal = solved ? `${problem.answer} m` : '? m';
-  return <section className="field-map clean-field" aria-label="송구 거리를 찾는 야구장 지도">
+  return <section className={`field-map clean-field${topView ? ' top-view' : ''}`} aria-label="송구 거리를 찾는 야구장 지도">
     <div className="map-topline"><span>LIVE FIELD</span><b>{flight && !solved ? '송구 중! 포수에게 닿을까요?' : solved ? success ? 'OUT! 정확한 송구로 수비 성공!' : 'SAFE! 다음 수비를 준비해요' : '주자가 달려오기 전, 송구 작전을 세워요'}</b></div>
+    <button className="baseball-view-toggle" aria-pressed={topView} disabled={flight !== null && !solved} onClick={() => setTopView(value => !value)}>{topView ? '기본으로 보기' : '평면으로 보기'}</button>
     <div className={`field-stage ${flight && !solved ? 'is-throwing' : ''}`}>
       <svg className="route-map" viewBox={`0 0 520 ${FIELD_HEIGHT}`} role="img" aria-label={`가로 ${problem.a} m, 세로 ${problem.b} m인 직각삼각형. 대각선 송구 거리는 ${solved ? `${problem.answer} m` : '아직 모릅니다'}.`}>
-        <path className="route-line route-horizontal" d={`M${start.x} ${start.y} L${corner.x} ${corner.y}`} />
-        <path className="route-line route-vertical" d={`M${corner.x} ${corner.y} L${end.x} ${end.y}`} />
+        <path className="route-line route-horizontal" d={`M${corner.x} ${corner.y} L${end.x} ${end.y}`} />
+        <path className="route-line route-vertical" d={`M${start.x} ${start.y} L${corner.x} ${corner.y}`} />
         <path className={`route-line route-diagonal ${solved ? 'is-solved' : ''}`} d={`M${start.x} ${start.y} L${end.x} ${end.y}`} />
-        <text className="route-label label-horizontal" x={(start.x + corner.x) / 2} y={(start.y + corner.y) / 2 + 16}>가로 {problem.a} m</text>
-        <text className="route-label label-vertical" x={(corner.x + end.x) / 2} y={(corner.y + end.y) / 2 - 12}>세로 {problem.b} m</text>
+        <path d={`M${square[0].x} ${square[0].y}L${square[1].x} ${square[1].y}L${square[2].x} ${square[2].y}`} fill="none" stroke="#193d57" strokeWidth="2" />
+        <text className="route-label label-horizontal" x={(corner.x + end.x) / 2} y={corner.y - 14}>가로 {problem.a} m</text>
+        <text className="route-label label-vertical" x={(start.x + runner.x) / 2 - 10} y={(start.y + runner.y) / 2} textAnchor="end">세로 {problem.b} m</text>
         <text className="route-label label-diagonal" x={(start.x + end.x) / 2 + 12} y={(start.y + end.y) / 2 - 8}>{diagonal} 대각선 송구</text>
       </svg>
       {!flight && <svg className="throw-layer" viewBox={`0 0 520 ${FIELD_HEIGHT}`} aria-hidden="true">
         <circle cx={start.x + 13} cy={start.y - 26} r="6" fill="#fffbea" stroke="#193d57" strokeWidth="2" />
-        <g transform={`translate(${corner.x} ${corner.y}) scale(.6)`}><circle cy="-35" r="8" fill="#f3be8d" /><path d="M0 -26 V-10 M-10 -20 H10 M0 -10 L-8 0 M0 -10 L8 0" stroke="#193d57" strokeWidth="6" /><text y="20" textAnchor="middle" fontSize="18" fill="#193d57">주자</text></g>
+        <g transform={`translate(${runner.x} ${runner.y}) scale(.6)`}><circle cy="-35" r="8" fill="#f3be8d" /><path d="M0 -26 V-10 M-10 -20 H10 M0 -10 L-8 0 M0 -10 L8 0" stroke="#193d57" strokeWidth="6" /><text y="20" textAnchor="middle" fontSize="18" fill="#193d57">주자</text></g>
       </svg>}
-      {flight && <ThrowAnimation key={flight.id} start={start} landing={landing} end={end} isOut={flight.distance === problem.answer} />}
-      <div className="player-pin player-you" style={pinStyle(start)}><PixelPlayer role="내야수" color="yellow" /><b>나</b></div>
-      <div className={`player-pin player-friend ${solved && success ? 'catch-celebrate' : ''}`} style={pinStyle(end)}><PixelPlayer role="포수" color="red" /><b>친구</b></div>
+      {flight && <ThrowAnimation key={flight.id} start={start} landing={landing} end={end} runner={runner} topView={topView} isOut={flight.distance === problem.answer} />}
+      <div className="player-pin player-you" style={playerStyle(start)}><PixelPlayer role="내야수" color="yellow" /><b>나</b></div>
+      <div className={`player-pin player-friend ${solved && success ? 'catch-celebrate' : ''}`} style={playerStyle(end)}><PixelPlayer role="포수" color="red" /><b>친구</b></div>
       {solved && <div className={`field-verdict ${success ? 'out' : 'safe'}`}>{success ? 'OUT!' : 'SAFE!'}</div>}
     </div>
-    <div className="map-legend"><span><i className="blue" />가로 {problem.a} m</span><span><i className="green" />세로 {problem.b} m</span><span><i className="orange" />대각선 {diagonal}</span></div>
+    <div className="map-legend"><span><i className="blue" />가로: 주자 ↔ 친구 {problem.a} m</span><span><i className="green" />세로: 나 ↔ 주자 {problem.b} m</span><span><i className="orange" />대각선 {diagonal}</span></div>
   </section>;
 }
 
