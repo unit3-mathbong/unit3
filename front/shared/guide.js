@@ -1,16 +1,16 @@
 export const character = {
  name:'단풍이',
- image:'/단풍이_디자인2.png?v=size-2'.normalize('NFC'),
- sideImage:'/단풍이_디자인1.png?v=size-2'.normalize('NFC'),
+ image:'/danpung-front.png',
+ sideImage:'/danpung-side.png',
 };
 const sideImagePreload=new Image();sideImagePreload.src=character.sideImage;
 const stories = {
-  home:['안녕! 어서 와! 부산소프트웨어마이스터고등학교에 온 걸 환영해!','나는 학교 탐방 가이드, 단풍이야. 나와 함께 부산소마고를 탐방하지 않을래?','오늘 나랑 복도가서 볼링도 하고, 운동장에서 야구도 하고, 또 체육관에서 농구도 하자!', '출발할 준비 됐어?'],
-  round1:['첫 번째 탐방 장소는 학교 복도! 화기애애한 분위기가 끊이질 않지.', '우린 여기서 볼링을 하면서 원의 성질을 찾아볼거야.','공 반지름은 둘레 ÷ 6이야. 핀 반지름은 6cm!','그 공으로 세 번 볼링을 해 보자! 공은 늘 가운데에서 출발하고, 화살표에서 옆으로 1cm 굴리면 뒷줄 핀에서는 5cm 옆으로 가. 1투구는 핀 10개, 2·3투구는 뒷줄 핀 하나만 남는 스페어야. 핀 좌표를 잘 보고 조준해 봐! 공 크기 정답 10점까지 총 40점에 도전!'],
-  round2:['학교 운동장에 도착했어! 친구에게 가장 짧은 길로 공을 던져 보자.','너 혹시 피타고라스의 정리 알아?', '직각삼각형에서 가로² + 세로² = 빗변²인 성질말이야.','피타고라스의 정리를 이용해 길이를 찾아 공을 던져봐!'],
-  round3:['마지막 장소는 부산소마고의 체육관이야! 학생들이 농구와 배드민턴을 즐기는 공간이지. 우리는 농구를 할거야.','수식에 p와 q를 입력해 봐. p는 꼭짓점의 좌우 위치, q는 최고 높이야.','출발점은 (0, 2)로 고정이야. 벽 위로, 천장 아래로 지나도록 조준하고 슛! 각 구간마다 기회는 세 번이야.'],
-  finish:['학교 탐방 완료! 세 종목에서 수학을 찾아냈구나!','마지막으로, 오늘의 탐방 기록을 남길 수 있게 이름을 알려줄래? 등록 후 게임 종료를 누르고 정문으로 돌아가! 수고했어!'],
-  rankings:['우리 학교 탐방객들의 기록이야! 다음에는 더 높은 점수에 도전해 볼까?'],
+  home:['어서 와라옹! 부산소프트웨어마이스터고등학교에 온 걸 환영한다옹!','나는 학교 탐방 가이드, 단풍이다옹. 나와 함께 부산소마고를 탐방하자옹~','오늘 나와 탐방할 곳은 복도, 운동장, 체육관이다옹.', '아! 그리고 탐방 장소에서 다양한 스포츠를 즐길거다옹.', '출발할 준비 됐냐옹?'],
+  round1:['여기는 학교 복도! 화기애애한 분위기가 끊이질 않는다옹.','여기서 즐길 스포츠는 볼링이다옹! 볼링으로 원의 성질을 찾자옹.','먼저 주어진 공의 둘레로 반지름을 구해 보아라옹.','그런 다음, 공을 굴려서 모든 핀을 쓰러트리라옹!','시점 변경 버튼으로 위에서 볼 수도 있다옹! 핀 좌표를 보고 조준해 봐라옹.'],
+  round2:['학교 운동장에 도착했다옹! 점심시간에 학생들이 축구를 즐기는 장소다옹.','우리는 야구를 할거다옹. 1루수 친구에게 송구하는 간단한 게임이다옹~','집사는 피타고라스의 정리 아나옹?', '직각삼각형에서 가로² + 세로² = 빗변²인 성질말이다옹~','피타고라스의 정리를 이용해 길이를 찾아 공을 던져봐라옹!'],
+  round3:['이번 장소는 가락관이라고 불리는 체육관이다옹! 학생들이 농구와 배드민턴을 즐기는 공간이다옹.','아 물론, 우리는 농구를 할거다옹~','수식에 p와 q를 입력해 봐라옹.','p는 꼭짓점의 좌우 위치, q는 최고 높이다옹!','수비수 위로, 천장 아래로 지나도록 조준하고 슛! 각 구간마다 기회는 세 번이다옹!'],
+  finish:['학교 탐방을 완료했다옹! 3곳의 탐방 장소들에서 수학을 찾아냈다옹~','마지막으로, 오늘의 탐방 기록을 남길 수 있게 집사의 이름을 알려달라옹~','등록 후 게임 종료를 누르고 정문으로 돌아가라옹! 수고했다옹!'],
+  rankings:['우리 학교 탐방객들의 기록이다옹! 다음에는 더 높은 점수에 도전해 볼까옹?'],
 };
 const guide=document.createElement('dialog');guide.id='cat-guide-layer';guide.setAttribute('aria-labelledby','cat-guide-title');guide.setAttribute('aria-describedby','cat-guide-speech');
 const characterPanel=document.createElement('div');characterPanel.id='cat-guide';
@@ -21,6 +21,14 @@ const progress=document.createElement('small');
 const next=document.createElement('button');next.type='button';next.autofocus=true;
 bubble.append(title,progress,speech,next);characterPanel.append(bubble,image);guide.append(characterPanel);document.body.append(guide);
 let place='',index=0,complete=null;
+let turning=false,turnAnimation=null,turnGeneration=0;
+function resetTurn(){
+ turnGeneration++;
+ turnAnimation?.cancel();
+ turnAnimation=null;
+ turning=false;
+ next.disabled=false;
+}
 function render(){
  const facingFront=index===0 || index===stories[place].length-1;
  image.src=facingFront?character.image:character.sideImage;
@@ -29,16 +37,46 @@ function render(){
  progress.textContent=`${index+1} / ${stories[place].length}`;
  next.textContent=index===stories[place].length-1?(place.startsWith('round')?'설명 끝! 게임 시작':'좋아, 준비됐어!'):'다음 설명 →';
 }
-next.onclick=()=>{
- if(index<stories[place].length-1){index++;render();return;}
- guide.close();
+next.onclick=async()=>{
+ if(turning)return;
+ const last=index===stories[place].length-1;
+ const advance=()=>{if(last)guide.close();else{index++;render();}};
+ if(window.matchMedia('(prefers-reduced-motion: reduce)').matches || !image.animate){advance();return;}
+ turning=true;
+ next.disabled=true;
+ const generation=++turnGeneration;
+ try{
+  // Swap the artwork edge-on, so both identical and changing poses make a full turn.
+  turnAnimation=image.animate([
+   {transform:'perspective(700px) translateY(0) rotateY(0deg) rotateZ(0deg) scale(1)'},
+   {transform:'perspective(700px) translateY(-12px) rotateY(270deg) rotateZ(-4deg) scale(1.06)'},
+  ],{duration:420,easing:'cubic-bezier(.45,0,.65,1)',fill:'forwards'});
+  await turnAnimation.finished;
+  if(generation!==turnGeneration)return;
+  if(!last){index++;render();}
+  turnAnimation.cancel();
+  turnAnimation=image.animate([
+   {transform:'perspective(700px) translateY(-12px) rotateY(270deg) rotateZ(-4deg) scale(1.06)'},
+   {transform:'perspective(700px) translateY(0) rotateY(360deg) rotateZ(0deg) scale(1)'},
+  ],{duration:260,easing:'cubic-bezier(.2,.7,.3,1)',fill:'forwards'});
+  await turnAnimation.finished;
+  if(generation!==turnGeneration)return;
+  resetTurn();
+  if(last)guide.close();
+ }catch(error){
+  if(generation!==turnGeneration)return;
+  resetTurn();
+  if(error.name!=='AbortError')console.error('Character transition failed',error);
+ }
 };
 guide.addEventListener('keydown',event=>{if(event.repeat && ['Enter','Space'].includes(event.code))event.preventDefault();});
 guide.addEventListener('close',()=>{
  if(guide.open)return;
+ resetTurn();
  const resolve=complete;complete=null;resolve?.();
 });
 export function explain(current){
+ resetTurn();
  if(guide.open)guide.close();
  const previous=complete;complete=null;previous?.();
  place=current;index=0;render();

@@ -15,9 +15,8 @@ ARROW_RATIO = 5
 ARROW_Y = PINS[-1]['y'] / ARROW_RATIO
 
 SPLIT_PRESETS = (
-    (7, 10), (7, 9), (8, 10), (4, 6), (5, 7), (5, 10),
-    (4, 7, 10), (6, 7, 10), (7, 8, 10), (7, 9, 10),
-    (4, 6, 7, 10), (4, 6, 8, 10),
+    (5, 7), (5, 10), (4, 7), (6, 10), (2, 7), (3, 10),
+    (2, 4, 7), (3, 6, 10), (1, 7), (1, 10), (4, 8), (6, 9),
 )
 RACK_POOL = (tuple(ALL_PINS), *SPLIT_PRESETS)
 RACK_POINTS = 10
@@ -31,7 +30,7 @@ PIT_ROLL = .5  # seconds the ball keeps rolling past the pins before the replay 
 
 def new_racks(rng: random.Random | None = None) -> list[list[int]]:
     rng = rng or random.Random()
-    return [list(rack) for rack in rng.sample(RACK_POOL, 3)]
+    return [list(ALL_PINS), *[list(rack) for rack in rng.sample(SPLIT_PRESETS, 2)]]
 
 
 def aim_direction(aim: int) -> tuple[float, float]:
@@ -64,11 +63,10 @@ def simulate(aim: int, diameter: float, standing: list[int] | None = None) -> di
     """
     dt = 1 / 120
     standing = ALL_PINS if standing is None else standing
-    landing = back_row_x(aim)
+    landing = float(aim)
     gutter = landing is None or landing - diameter / 2 < 0 or landing + diameter / 2 > 105
-    dx, dy = aim_direction(aim)
     # Equal drag on both velocity components preserves the aim slope until impact.
-    bodies = [dict(id=0, x=float(START_X), y=0., vx=105. * dx, vy=105. * dy, r=diameter / 2,
+    bodies = [dict(id=0, x=float(aim), y=0., vx=0., vy=105., r=diameter / 2,
                    mass=6., fallen=False, tilt=0., angle=0.)]
     bodies += [dict(**pin, vx=0., vy=0., r=6., mass=1., fallen=False, tilt=0., angle=0.)
                for pin in PINS if pin['id'] in standing]
