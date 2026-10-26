@@ -2,7 +2,6 @@ import type { BallProblem } from "../types";
 import schoolAisle from "../../../shared/school-aisle.png";
 import { AttemptCounter } from "./AttemptCounter";
 import { NumberAnswerForm } from "./NumberAnswerForm";
-import { MobileHint } from "./MobileHint";
 
 interface BallSizeScreenProps {
   problem: BallProblem;
@@ -22,7 +21,7 @@ export function BallSizeScreen({
   const shake = feedback !== "";
   return (
     <div
-      className="flex min-h-screen flex-col items-center justify-center gap-6 bg-cover p-8"
+      className="ball-size-screen flex min-h-screen flex-col items-center justify-center gap-6 bg-cover p-8"
       style={{ backgroundImage: `url(${schoolAisle})`, backgroundPosition: "center" }}
     >
       <section className="ball-question" aria-labelledby="ball-question-title">
@@ -42,17 +41,11 @@ export function BallSizeScreen({
         </figure>
         <p className="ball-answer-note">구할 값: 지름이 아닌 <b>반지름 r (cm)</b> · 원주율은 3</p>
       </section>
-      <MobileHint><section className="bowling-guide" aria-label="공 크기 풀이 도움말">
-        <h2>고양이의 힌트 · 반지름을 구해요</h2>
-        <p>둘레는 공을 한 바퀴 둘러싼 길이, 반지름은 중심에서 가장자리까지의 길이예요.</p>
-        <p><b>둘레 = 2 × 3 × 반지름</b><br />따라서 <b>반지름 = 문제의 둘레 ÷ 6</b>이에요.</p>
-        <p>예: 둘레가 60cm라면 60 ÷ 6 = 10cm. 아래에는 지름이 아닌 <b>반지름 숫자만</b> 입력하세요.</p>
-        <p>지금 구한 반지름은 다음 핀 조준 문제에서도 사용해요. 각 단계는 3번까지 도전할 수 있어요!</p>
-      </section></MobileHint>
       <div className="w-72">
         <NumberAnswerForm onSubmit={onSubmit} disabled={submitting} />
       </div>
       <AttemptCounter attemptsUsed={attemptsUsed} />
+      <aside className="ball-formula-guide" aria-label="단풍이의 원 둘레 공식"><p>원 둘레의 공식은<br /><b>둘레 = 2 × 원주율 × 반지름</b>이야!</p><img src="/danpung-front.png" alt="단풍이" width="160" height="120" /></aside>
       {feedback && <p className="text-red-700">{feedback}</p>}
     </div>
   );

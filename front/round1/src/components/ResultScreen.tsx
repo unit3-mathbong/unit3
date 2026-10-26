@@ -51,9 +51,9 @@ export function ResultScreen({ result, number, gameId, onRestart }: ResultScreen
         className="rounded bg-blue-600 px-6 py-3 text-lg font-semibold"
         onClick={embedded ? handleContinue : onRestart}
       >
-        {embedded ? "2라운드 야구로 →" : "다시 하기"}
+        {embedded ? "다음" : "다시 하기"}
       </button>
-      {embedded && <p>버튼을 누르면 기록을 저장하고 다음 라운드로 이동해요.</p>}
+      {embedded && <p>버튼을 누르면 기록을 저장하고 다음 화면으로 이동해요.</p>}
       {error && <p role="alert">{error}</p>}
     </div>
   );

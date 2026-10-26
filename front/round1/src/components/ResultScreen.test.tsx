@@ -40,7 +40,7 @@ describe("ResultScreen", () => {
     vi.spyOn(window, "parent", "get").mockReturnValue({ postMessage } as unknown as Window);
     render(<ResultScreen result={result} number={37} gameId="private-bowling-id" onRestart={vi.fn()} />);
 
-    await user.click(screen.getByRole("button", { name: "2라운드 야구로 →" }));
+    await user.click(screen.getByRole("button", { name: "다음" }));
     expect(postMessage).toHaveBeenCalledWith(
       { type: "round-complete", round: 1, recordId: 37, proof: "private-bowling-id", advance: true },
       window.location.origin

@@ -9,7 +9,7 @@ body:has(#cat-guide-layer[open]){overflow:hidden}
 #cat-guide strong{font-size:18px}
 #cat-guide small{display:block;margin-top:10px;color:#456272}
 #cat-guide p{font-size:16px;line-height:1.9;margin:18px 0;min-height:6em;overflow-wrap:anywhere}
-#cat-guide img{width:264px;height:180px;object-fit:contain;image-rendering:auto;filter:drop-shadow(5px 6px 0 #102c4870)}
+#cat-guide img{width:264px;height:180px;object-fit:contain;image-rendering:auto;filter:drop-shadow(5px 6px 0 #102c4870);transform-origin:50% 60%;backface-visibility:visible}
 #cat-guide button{min-height:44px;padding:10px 16px;font-size:14px;background:#54cc52;color:#193d57}
 @keyframes cat-arrive{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:600px){#cat-guide{right:8px;bottom:12px;width:calc(100% - 16px);grid-template-columns:minmax(0,1fr) 100px;gap:14px}#cat-guide img{width:100px;height:auto}#cat-guide>div{padding:16px}#cat-guide strong{font-size:16px}#cat-guide p{font-size:14px}#cat-guide button{font-size:12px;width:100%}}
@@ -19,7 +19,7 @@ body:has(#cat-guide-layer[open]){overflow:hidden}
  #cat-guide{display:block;right:8px;bottom:max(8px,env(safe-area-inset-bottom));width:calc(100% - 16px);max-height:calc(100dvh - 16px);padding:4px}
  #cat-guide>div{padding:16px}
  #cat-guide>div:after{display:none}
- #cat-guide img{display:none}
+ #cat-guide img{display:block;width:100px;height:76px;margin:16px 8px 0 auto}
  #cat-guide p{min-height:0;font-size:14px;line-height:1.8;margin:12px 0}
  #cat-guide button{min-height:48px;width:100%}
 }

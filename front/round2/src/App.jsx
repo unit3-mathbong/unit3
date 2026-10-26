@@ -6,12 +6,13 @@ const API_URL = '/round2';
 const MAX_ANSWER_DIGITS = 3;
 const isMobilePlay = () => window.matchMedia('(max-width: 600px), (pointer: coarse) and (max-width: 950px) and (orientation: landscape)').matches;
 function randomProblems() {
-  const triples = [[3,4,5],[5,12,13],[8,15,17],[7,24,25],[9,12,15],[6,8,10],[9,40,41],[12,16,20],[20,21,29],[12,35,37]];
-  for (let i = triples.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [triples[i], triples[j]] = [triples[j], triples[i]];
-  }
-  return triples.slice(0, 3).map(([a,b,answer], i) => {
+  const tiers = [
+    [[3,4,5],[6,8,10],[5,12,13]],
+    [[9,12,15],[8,15,17],[12,16,20]],
+    [[7,24,25],[20,21,29],[12,35,37],[9,40,41]],
+  ];
+  return tiers.map((tier, i) => {
+    let [a,b,answer] = tier[Math.floor(Math.random() * tier.length)];
     if (Math.random() < .5) [a,b] = [b,a];
     return {a,b,answer,level:['WARM-UP','CHALLENGE','ALL-STAR'][i],squareA:a*a,squareB:b*b,hint:`${a} × ${a} = ${a*a}, ${b} × ${b} = ${b*b}이에요.`};
   });
@@ -158,7 +159,7 @@ function App({ screen: controlledScreen, onScreenChange }) {
   const throwLock = useRef(false);
   const flightTimer = useRef(null);
   useEffect(() => () => clearTimeout(flightTimer.current), []);
-  const continueToBasketball = async () => {
+  const continueToNext = async () => {
     if (continueLock.current) return;
     continueLock.current = true;
     setContinuing(true);
@@ -174,7 +175,7 @@ function App({ screen: controlledScreen, onScreenChange }) {
         setSaved(true);
       }
       window.parent.postMessage({ type: 'round-complete', round: 2, recordId: savedRecord.current, proof: verifiedGame.current, advance: true }, window.location.origin);
-    } catch (error) { setSaveMessage(`${error.message || '저장에 실패했어요.'} 농구 게임으로 버튼을 다시 눌러 주세요.`); }
+    } catch (error) { setSaveMessage(`${error.message || '저장에 실패했어요.'} 다음 버튼을 다시 눌러 주세요.`); }
     finally { continueLock.current = false; setContinuing(false); }
   };
   const problem = problems[round];
@@ -218,7 +219,7 @@ function App({ screen: controlledScreen, onScreenChange }) {
 
   if (screen === 'ranking') return <main className="page ranking-page"><section className="ranking-shell"><RankingBoard rankings={rankings} loading={rankingLoading} /><button className="pixel-button primary" onClick={() => go('game')}>기록에 도전하기 <span>→</span></button></section></main>;
 
-  if (screen === 'finish') return <main className="page finish-page"><section className="result-card"><p className="eyebrow">ROUND 02 COMPLETE</p><h2>야구 라운드 완료!</h2><p>{score} / 30점 · {formatDuration(completionTime)}</p><p>다음은 체육관에서 농구에 도전해요.</p><button className="pixel-button primary" disabled={continuing} onClick={continueToBasketball}>{continuing ? '기록 저장 중...' : '3라운드 농구로 →'}</button><p role="status">{saveMessage}</p></section></main>;
+  if (screen === 'finish') return <main className="page finish-page"><section className="result-card"><p className="eyebrow">ROUND 02 COMPLETE</p><h2>야구 라운드 완료!</h2><p>{score} / 30점 · {formatDuration(completionTime)}</p><p>다음을 누르면 기록을 저장하고 다음 화면으로 이동해요.</p><button className="pixel-button primary" disabled={continuing} onClick={continueToNext}>{continuing ? '기록 저장 중...' : '다음'}</button><p role="status">{saveMessage}</p></section></main>;
 
   return <main className="page game-page"><header className="game-header"><div className="logo"><BallIcon /> SM <b>BASEBALL</b></div><div className="mission-status"><div className="mission-count"><span>수비 미션</span>{round + 1} <i>/ {problems.length}</i></div><div className="mission-progress" role="progressbar" aria-valuemin={1} aria-valuemax={problems.length} aria-valuenow={round + 1} aria-label={`전체 ${problems.length}문제 중 ${round + 1}번째`}>{problems.map((_, index) => <b key={index} className={index < round || (index === round && success !== null) ? 'done' : index === round ? 'now' : ''} />)}</div></div><div className="points">★ <b>{score}</b>점</div></header><div className="concept-banner"><div className="concept-icon">△</div><div><small>오늘의 핵심 개념</small><b>피타고라스의 정리</b><span>직각삼각형에서 대각선 길이를 찾는 방법</span></div><div className="concept-formula">가로² + 세로² = 대각선²</div></div><section className="game-layout"><FieldMap problem={problem} solved={success !== null} flight={flight} success={success} /><aside className="mission-card"><div className="card-tab">THROW MISSION</div><span className="level">{problem.level}</span><h2>주자를 잡아라!<br /><em>몇 m</em> 송구할까요?</h2><p className="mission-copy">가로와 세로를 각각 제곱해서 더한 뒤,<br />대각선 송구 거리를 찾아보세요.</p><div className="number-flow"><div><small>가로</small><b>{problem.a}²</b><span>= {problem.squareA}</span></div><i>+</i><div><small>세로</small><b>{problem.b}²</b><span>= {problem.squareB}</span></div><i>=</i><div className="unknown"><small>대각선</small><b>c²</b><span>?</span></div></div>{success === null ? <><button className="hint-button" aria-expanded={showHint} onClick={() => setShowHint((value) => !value)}>💡 {showHint ? '힌트 접기' : '계산 힌트 보기'}</button>{showHint && <div className="hint-box">{problem.hint}<br />두 값을 더한 뒤, 어떤 수를 제곱하면 그 값이 되는지 찾아보세요.</div>}<label htmlFor="answer">내가 찾은 송구 거리</label><div className="answer-row"><input id="answer" maxLength={MAX_ANSWER_DIGITS} disabled={flight !== null} ref={answerRef} value={answer} onChange={(event) => setAnswer(event.target.value.replace(/[^0-9]/g, '').slice(0, MAX_ANSWER_DIGITS))} onKeyDown={(event) => event.key === 'Enter' && answer && check()} inputMode="numeric" autoComplete="off" placeholder="?" /><span>m</span></div><button className="pixel-button primary throw-button" disabled={!answer || Number(answer) <= 0 || flight !== null} onClick={check}>{flight ? '공이 날아가는 중...' : '송구! 주자를 잡아라'} <span>→</span></button></> : <div className={`feedback ${success ? 'correct' : 'incorrect'}`} ref={feedbackRef} tabIndex={-1} role="status" aria-live="polite" onKeyDown={(event) => { if (event.key === 'Enter' && !event.repeat) next(); }}><h3>{success ? 'OUT! 포수가 잡았어요! +10점' : Number(answer) < problem.answer ? '송구가 짧았어요! 주자는 SAFE.' : '공이 포수를 넘었어요! 주자는 SAFE.'}</h3>{!success && <p className="given-answer">내가 쓴 답 <b>{answer} m</b></p>}<div className="solution-steps"><p><b>1</b>{problem.a}² + {problem.b}² = {problem.squareA} + {problem.squareB}</p><p><b>2</b>{problem.squareA} + {problem.squareB} = {problem.answer ** 2}</p><p><b>3</b>대각선 송구 거리 = <strong>{problem.answer} m</strong></p></div><p className="explain">대각선으로 던진 공의 거리는 <b>{problem.answer} m</b>예요!</p><button className="pixel-button primary throw-button" onClick={next}>{round === 2 ? '결과 확인하기' : '다음 미션'} <span>→</span></button></div>}</aside></section></main>;
 }
