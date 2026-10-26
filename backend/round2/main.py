@@ -41,9 +41,28 @@ class VerifiedResult(BaseModel):
     nickname: str = Field(default='도전자', min_length=1, max_length=12)
 
 
+# Non-overlapping ranges keep the arithmetic harder at each successive stage.
+PROBLEM_TIERS = (
+    ((3, 4, 5), (6, 8, 10), (5, 12, 13)),
+    ((9, 12, 15), (8, 15, 17), (12, 16, 20)),
+    ((7, 24, 25), (20, 21, 29), (12, 35, 37), (9, 40, 41)),
+)
+
+
+def generate_problems(rng=None):
+    rng = rng or random.SystemRandom()
+    problems = []
+    for tier in PROBLEM_TIERS:
+        a, b, answer = rng.choice(tier)
+        if rng.random() < .5:
+            a, b = b, a
+        problems.append([a, b, answer])
+    return problems
+
+
 @app.post('/api/games')
 def start_verified():
-    problems = random.SystemRandom().sample([[3,4,5],[5,12,13],[8,15,17],[7,24,25],[9,12,15],[6,8,10],[9,40,41],[12,16,20],[20,21,29],[12,35,37]], 3)
+    problems = generate_problems()
     game_id = str(uuid4())
     with get_connection() as connection, connection.cursor() as cursor:
         cursor.execute('INSERT INTO round2_verified (id,problems) VALUES (%s,%s)', (game_id,json.dumps(problems)))

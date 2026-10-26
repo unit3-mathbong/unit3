@@ -127,5 +127,3 @@
 @keyframes throw-lean{40%{transform:rotate(-12deg) translateX(-5px)}80%{transform:rotate(10deg) translateX(5px)}}
 @keyframes catch-flash{from{opacity:1;transform:scale(.4)}to{opacity:0;transform:scale(2)}}
 @media(prefers-reduced-motion:reduce){.is-throwing .player-you .arm-right,.is-throwing .player-you .pixel-person,.catch-ring{animation:none}.catch-ring{display:none}}
-
-.baseball-view-toggle{position:relative;z-index:10;margin-top:10px;padding:10px 14px;background:#fffbea;border:2px solid #193d57;color:#193d57;font:inherit;font-size:14px}.clean-field.top-view{background:#fff!important}.clean-field.top-view:before,.clean-field.top-view:after,.clean-field.top-view .field-stage:before,.clean-field.top-view .field-stage:after{display:none!important}.clean-field .map-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;font-size:12px!important}

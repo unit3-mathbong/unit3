@@ -5,7 +5,6 @@
 .bowling-play h2{font-size:22px}.bowling-play p{line-height:1.7;margin:8px 0}
 .bowl-rule{font-size:13px}
 .perspective-lane{position:relative;width:100%;aspect-ratio:1200/896;margin:12px auto;background-size:100% 100%;border:4px solid #193d57;overflow:hidden;isolation:isolate}
-.perspective-lane.is-aimable{touch-action:none;cursor:grab}.perspective-lane.is-aimable:active{cursor:grabbing}
 .aim-projection{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.aim-projection path{stroke:#fffbea;stroke-width:.5;stroke-dasharray:2 1;fill:none}
 .bowl-mission{background:#fffbea;color:#193d57;border:2px solid #193d57;padding:10px 12px;font-size:15px;text-align:left}
 .bowl-header{display:flex;align-items:center;justify-content:space-between;gap:16px;text-align:left;margin-bottom:12px}
@@ -29,8 +28,6 @@
    visible 12px body centred and sized to the physical diameter. */
 .perspective-body.is-pin img{width:133.333333%;max-width:none;margin-left:-16.666667%;aspect-ratio:2/3;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(1px 0 #193d57) drop-shadow(-1px 0 #193d57) drop-shadow(0 1px #193d57)}
 .perspective-body.is-ball{transform:translate(-50%,-70%)}.perspective-body.is-ball img{aspect-ratio:1;object-fit:contain}
-.ball-skin{position:absolute;inset:0;-webkit-mask:url(/sprites/ball.png) 0 0/100% 100%;mask:url(/sprites/ball.png) 0 0/100% 100%}
-.ball-skin img{position:absolute;inset:0;filter:none}
 .perspective-scale{position:absolute;inset:auto 0 0;height:20px;background:#193d57cc;color:#fffbea;font-size:11px;z-index:2000}.perspective-scale span{position:absolute;transform:translateX(-50%)}
 .bowl-controls{width:100%;padding:12px;background:#fffbea;border:3px solid #193d57}
 .bowl-controls label{display:flex;justify-content:space-between}.bowl-controls input{display:block;width:100%;height:44px;accent-color:#247a38;margin:8px 0;touch-action:pan-y}

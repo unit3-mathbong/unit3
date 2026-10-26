@@ -87,7 +87,7 @@ export function BowlingPlay({ problem, gameId, number, onRestart }: { problem: S
       <p>핀 좌표를 보고 공의 출발 X좌표를 정하세요. 이번 핀 중 쓰러뜨린 비율만큼 최대 10점을 받아요.</p>
     </section>
     <button className="lane-view-toggle" type="button" aria-pressed={view === 'top'} onClick={() => setView(view === 'top' ? 'perspective' : 'top')}>{view === 'top' ? '사선 시점으로 보기' : '위에서 평면으로 보기'}</button>
-    <PerspectiveLane view={view} pins={pins} diameter={visualDiameter} startX={startX} arrowY={problem.arrow_y ?? 24.8} aim={aim} result={result} elapsed={elapsed} onAim={phase === 'aim' && !error ? setAim : undefined} />
+    <PerspectiveLane view={view} pins={pins} diameter={visualDiameter} startX={startX} arrowY={problem.arrow_y ?? 24.8} aim={aim} result={result} elapsed={elapsed} />
     <div className="bowl-controls">
       <label htmlFor="bowl-aim">공의 X좌표 <strong>{aim}cm</strong></label>
       <input id="bowl-aim" type="range" min="0" max="105" step="1" value={aim} aria-valuetext={`${aim}cm`} aria-describedby="bowl-aim-help" disabled={phase !== 'aim' || Boolean(error)} onChange={e => setAim(Number(e.target.value))} />
