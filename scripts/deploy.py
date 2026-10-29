@@ -22,7 +22,9 @@ with tarfile.open(fileobj=archive, mode='w:gz') as tar:
 payload = base64.encodebytes(archive.getvalue()).decode()
 release = time.strftime('%Y%m%d-%H%M%S')
 commands = f'''stty -echo
-export PS1='' TERM=dumb
+export PS1='' PS2='' TERM=dumb
+set +o emacs
+set +o vi
 [ "$(hostname)" = mbc3 ] && [ "$(id -un)" = mbc3 ] || exit 1
 mkdir -p ~/integrated-game/releases/{release}
 base64 -d > ~/integrated-game/releases/{release}/source.tgz <<'SOURCE_END'
@@ -50,7 +52,12 @@ umask 077
 docker compose -p math-integrated exec -T db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqldump -uroot --single-transaction --no-tablespaces math_games' > ~/integrated-game/backups/{release}.sql < /dev/null
 test -s ~/integrated-game/backups/{release}.sql
 docker compose -p math-integrated -f compose.yaml -f compose.production.yaml up -d --wait --wait-timeout 180 < /dev/null
-for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/api/health >/dev/null && break; sleep 2; done
+healthy=0
+for attempt in $(seq 1 30); do
+    if curl -fsS --max-time 10 http://127.0.0.1:8080/api/health >/dev/null; then healthy=1; break; fi
+    sleep 2
+done
+[ "$healthy" = 1 ] || {{ echo 'Health check failed'; exit 1; }}
 docker compose -p math-integrated exec -T shared python smoke_test.py < /dev/null
 ln -sfn releases/{release} ~/integrated-game/current
 curl -fsS http://127.0.0.1:8080/api/health
