@@ -77,17 +77,10 @@ export function BowlingPlay({ problem, gameId, number, onRestart }: { problem: S
       <div><span className="bowl-turn">{turn} / 3 투구</span><h2>{fullRack ? '풀 랙 도전' : '스플릿 도전'}</h2></div>
       <p className="bowl-score" aria-label={`현재 점수 ${score} / 40점`}><strong>{score}</strong> / 40점</p>
     </header>
-    <section className="bowl-mission" aria-label="이번 투구 목표">
-      <div className="bowl-objective"><h3>핀 {rack.length}개를 쓰러뜨려 보세요!</h3><span>모두 쓰러뜨리면 +10점</span></div>
-      <dl className="bowl-givens">
-        <div><dt>공 출발</dt><dd>({aim}, 0)cm</dd></div>
-        <div><dt>이번 핀 번호</dt><dd>{rack.join(', ')}</dd></div>
-        <div><dt>투구 방향</dt><dd>Y축 방향 직진</dd></div>
-      </dl>
-      <p>핀 좌표를 보고 공의 출발 X좌표를 정하세요. 이번 핀 중 쓰러뜨린 비율만큼 최대 10점을 받아요.</p>
-    </section>
-    <button className="lane-view-toggle" type="button" aria-pressed={view === 'top'} onClick={() => setView(view === 'top' ? 'perspective' : 'top')}>{view === 'top' ? '사선 시점으로 보기' : '위에서 평면으로 보기'}</button>
-    <PerspectiveLane view={view} pins={pins} diameter={visualDiameter} startX={startX} arrowY={problem.arrow_y ?? 24.8} aim={aim} result={result} elapsed={elapsed} />
+    <div className={`bowl-game-view ${view === 'top' ? 'is-top-view' : ''}`}>
+      <button className="lane-view-toggle" type="button" aria-pressed={view === 'top'} onClick={() => setView(view === 'top' ? 'perspective' : 'top')}>{view === 'top' ? '사선 시점으로 보기' : '위에서 평면으로 보기'}</button>
+      <PerspectiveLane view={view} pins={pins} diameter={visualDiameter} startX={startX} arrowY={problem.arrow_y ?? 24.8} aim={aim} result={result} elapsed={elapsed} />
+    </div>
     <div className="bowl-controls">
       <label htmlFor="bowl-aim">공의 X좌표 <strong>{aim}cm</strong></label>
       <input id="bowl-aim" type="range" min="0" max="105" step="1" value={aim} aria-valuetext={`${aim}cm`} aria-describedby="bowl-aim-help" disabled={phase !== 'aim' || Boolean(error)} onChange={e => setAim(Number(e.target.value))} />

@@ -31,7 +31,7 @@ export function PerspectiveLane({ pins, diameter, aim, result, elapsed, view = '
     <path className="lane-axis" d="M0 0V140H110" /><text x="110" y="151">X</text><text x="-4" y="-6">Y</text>
     {!result && <path className="lane-trajectory" d={`M${aim} 140V0`} />}
     {bodies.map(body=><g key={body.id} transform={`translate(${body.x} ${140-body.y})`}>
-      <circle r={body.id===0?diameter/2:6} fill={body.id===0?'#245e89':body.tilt>0?'#e9b7a1':'#fff'} stroke="#193d57" strokeWidth=".8" />
+      {body.id===0 ? <circle r={diameter/2} fill="#245e89" stroke="#193d57" strokeWidth=".8" /> : <g transform={`rotate(${body.tilt * 85})`}><rect x="-5" y="-6" width="10" height="12" fill="#fffdf4" stroke="#193d57" strokeWidth=".8" /><path d="M-5 -3H5M0 -6V6" stroke="#39965b" strokeWidth="2" /></g>}
       <text textAnchor="middle" y="1.5" fill={body.id===0?'white':'#193d57'}>{body.id===0?'공':body.id}</text>
     </g>)}
     {!result && pins.map(pin=><text key={pin.id} x={pin.x} y={140-pin.y-9} textAnchor="middle">({pin.x}, {pin.y})</text>)}
@@ -70,7 +70,7 @@ export function PerspectiveLane({ pins, diameter, aim, result, elapsed, view = '
       const ahead = projectLane(body.x + drift[0], body.y + drift[1]);
       const heading = Math.atan2((ahead.x - point.x) * (1200 / 896), point.y - ahead.y) * 180 / Math.PI;
       return <div key={body.id} className={`perspective-body ${ball ? 'is-ball' : 'is-pin'}`} style={{ left: `${point.x}%`, top: `${point.y}%`, width: `${width}%`, zIndex: Math.round(1000 - body.y) }}>
-        <img src={ball ? '/sprites/ball.png' : '/sprites/pin.png'} alt={ball ? '볼링공' : `${body.id}번 핀, 중심 (${original?.x}, ${original?.y})cm`} style={{ transformOrigin: ball ? undefined : '50% 100%', transform: ball ? undefined : `rotate(${body.tilt * (Math.sin(body.angle) < 0 ? -85 : 85)}deg) scaleY(${1 - body.tilt * .35})` }} />
+        <img src={ball ? '/sprites/ball.png' : '/sprites/milk-carton.svg'} alt={ball ? '볼링공' : `${body.id}번 우유곽 핀, 중심 (${original?.x}, ${original?.y})cm`} style={{ transformOrigin: ball ? undefined : '50% 100%', transform: ball ? undefined : `rotate(${body.tilt * (Math.sin(body.angle) < 0 ? -85 : 85)}deg) scaleY(${1 - body.tilt * .35})` }} />
         {ball && <span className="ball-skin" aria-hidden="true" style={{ transform: `rotate(${heading}deg)` }}>
           <img src="/sprites/ball.png" alt="" style={{ transform: `translateY(${-roll}%)` }} />
           <img src="/sprites/ball.png" alt="" style={{ transform: `translateY(${100 - roll}%)` }} />

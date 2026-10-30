@@ -46,6 +46,18 @@ next.onclick=async()=>{
  next.disabled=true;
  const generation=++turnGeneration;
  try{
+   if(last){
+    image.src=character.sideImage;
+    turnAnimation=image.animate([
+     {transform:'translate(0,0) scale(1)',opacity:1},
+     {transform:'translate(-18px,-25px) scale(.85)',opacity:1,offset:.3},
+     {transform:'translate(-65px,-115px) scale(.25)',opacity:0},
+    ],{duration:700,easing:'ease-in',fill:'forwards'});
+    await turnAnimation.finished;
+    if(generation!==turnGeneration)return;
+    guide.close();
+    return;
+   }
   // Swap the artwork edge-on, so both identical and changing poses make a full turn.
   turnAnimation=image.animate([
    {transform:'perspective(700px) translateY(0) rotateY(0deg) rotateZ(0deg) scale(1)'},
@@ -80,6 +92,7 @@ export function explain(current){
  if(guide.open)guide.close();
  const previous=complete;complete=null;previous?.();
  place=current;index=0;render();
+ guide.dataset.place=current;
  return new Promise((resolve,reject)=>{
   complete=resolve;
   try{guide.showModal();next.focus();}
