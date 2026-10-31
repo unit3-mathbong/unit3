@@ -2,8 +2,9 @@ export const character = {
  name:'단풍이',
  image:'/danpung-front.png',
  sideImage:'/danpung-side.png',
+ sportImages:{round1:'/단풍이 볼링.png',round2:'/단풍이 야구.png',round3:'/단풍이 농구.png'},
 };
-const sideImagePreload=new Image();sideImagePreload.src=character.sideImage;
+for(const src of [character.sideImage,...Object.values(character.sportImages)])new Image().src=src;
 const stories = {
   home:['어서 와라옹! 부산소프트웨어마이스터고등학교에 온 걸 환영한다옹!','나는 학교 탐방 가이드, 단풍이다옹. 나와 함께 부산소마고를 탐방하자옹~','오늘 나와 탐방할 곳은 복도, 운동장, 체육관이다옹.', '아! 그리고 탐방 장소에서 다양한 스포츠를 즐길거다옹.', '출발할 준비 됐냐옹?'],
   round1:['여기는 학교 복도! 화기애애한 분위기가 끊이질 않는다옹.','여기서 즐길 스포츠는 볼링이다옹! 볼링으로 원의 성질을 찾자옹.','먼저 주어진 공의 둘레로 반지름을 구해 보아라옹.','그런 다음, 공을 굴려서 모든 핀을 쓰러트리라옹!','시점 변경 버튼으로 위에서 볼 수도 있다옹! 핀 좌표를 보고 조준해 봐라옹.'],
@@ -31,8 +32,9 @@ function resetTurn(){
 }
 function render(){
  const facingFront=index===0 || index===stories[place].length-1;
- image.src=facingFront?character.image:character.sideImage;
- image.alt=`${character.name} ${facingFront?'앞모습':'옆모습'}`;
+ const sportImage=character.sportImages[place];
+ image.src=sportImage??(facingFront?character.image:character.sideImage);
+ image.alt=`${character.name} ${sportImage?'운동복 차림':facingFront?'앞모습':'옆모습'}`;
  speech.textContent=stories[place][index];
  progress.textContent=`${index+1} / ${stories[place].length}`;
  next.textContent=index===stories[place].length-1?(place.startsWith('round')?'설명 끝! 게임 시작':'좋아, 준비됐어!'):'다음 설명 →';
@@ -47,7 +49,7 @@ next.onclick=async()=>{
  const generation=++turnGeneration;
  try{
    if(last){
-    image.src=character.sideImage;
+    image.src=character.sportImages[place]??character.sideImage;
     turnAnimation=image.animate([
      {transform:'translate(0,0) scale(1)',opacity:1},
      {transform:'translate(-18px,-25px) scale(.85)',opacity:1,offset:.3},
