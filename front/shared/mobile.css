@@ -6,11 +6,13 @@
   body button{min-height:44px;touch-action:manipulation}
   body input:not([type=range]){font-size:16px!important;min-height:44px}
   .mobile-only{display:block}
+  #location-selection button{translate:0 -20px}
   .mobile-hint{display:block;width:100%;max-width:42rem}
   .mobile-hint .hint-toggle{width:100%;background:#e2f8d5;color:#193d57;padding:10px;font-size:13px}
   .mobile-hint[data-expanded=false] .mobile-hint-content{display:none}
   .mobile-hint[data-expanded=true] .mobile-hint-content{display:block;margin-top:10px}
   .bowling-stage .ball-diagram{width:min(100%,180px);margin:0 auto}
+  .bowling-stage .ball-formula-guide{position:static;max-width:100%;justify-content:flex-end}
   .bowling-stage .ball-question h1{font-size:18px;padding:8px;margin-bottom:10px}
   .bowling-stage .ball-question .ball-answer-note{font-size:12px;padding:8px}
   .bowling-stage>div{gap:12px}
@@ -55,10 +57,6 @@
   body .game-toolbar .eyebrow{display:none}
   body .court-label button{min-height:44px}
   body .gym-shell{padding:8px 8px calc(16px + env(safe-area-inset-bottom))}
-  #cat-guide{display:block;right:8px;bottom:max(8px,env(safe-area-inset-bottom));width:calc(100% - 16px);max-height:calc(100dvh - 16px)}
-  #cat-guide img,#cat-guide>div:after{display:none}
-  #cat-guide p{min-height:0}
-  #cat-guide button{width:100%;min-height:48px}
 }
 @media(pointer:coarse) and (max-width:950px) and (orientation:landscape){
   body .game-layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
