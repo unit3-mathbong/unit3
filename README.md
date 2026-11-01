@@ -1,113 +1,125 @@
-# 스포츠 수학 통합 게임
+# Sports Math — 단풍이와 함께하는 학교 탐방
 
-## 전시 안내와 관리자
+**학교 복도는 볼링장으로, 운동장은 야구장으로, 체육관은 수학 코트로!**
 
-부산소프트웨어마이스터고등학교 1학년 Unit-3, SM(Sports Math)의 전시 게임입니다.
-고양이가 정문 → 복도 → 운동장 → 체육관을 안내합니다.
-캐릭터는 `front/shared/guide.js`의 `character.image`를 변경하면 교체됩니다.
-임시 그림은 `front/shared/cat.svg`, 장소별 대사는 `guide.js`의 `stories`입니다.
+Sports Math는 부산소프트웨어마이스터고등학교 1학년 Unit-3의 SM(Sports Math)이 만든 전시용 수학 게임입니다. 학교 마스코트 **단풍이**의 안내를 따라 학교를 탐방하며, 세 가지 스포츠 속에 숨어 있는 수학을 직접 활용해 봅니다.
 
-관리자 주소: http://localhost:8090/admin-page
-루트 `.env`에 `ADMIN_TOKEN=직접_정한_관리자키`를 추가하고
-`docker compose up -d shared`를 실행한 뒤 그 키로 접속하세요.
-키가 없으면 통계 API는 닫혀 있습니다. 키는 브라우저 메모리에서만 유지합니다.
+공의 크기를 구하고, 가장 짧은 송구 거리를 계산하고, 골대로 향하는 포물선을 만들어 보세요. 계산한 결과가 공의 움직임과 점수로 이어집니다.
 
-고유 방문자는 localStorage에 저장한 익명 브라우저 ID 기준입니다.
-공용 전시 태블릿의 여러 사람은 한 브라우저로 집계됩니다. 실제 인원은 별도 집계가 필요합니다.
-방문 횟수는 메인 문서 로드 횟수이며 새로고침도 포함합니다.
-방문 통계는 기능 적용 시점부터, 게임 통계는 기존 DB 기록까지 집계합니다.
-관리자에서 시작/완주/등록 수, 완주율, 평균 완주 시간, 라운드별 평균 점수,
-일별 방문과 최근 경기 로그를 확인하고 JSON으로 내보낼 수 있습니다.
+## 바로 플레이하기
 
-순서: **1R 볼링 → 2R 야구(Unit3) → 3R 농구**.
-원본 프로젝트는 보존하고 이 폴더에 통합본을 구성했습니다.
+### [Sports Math 플레이 →](https://unit3.bssmbc.com)
 
-## 실행
+별도 설치 없이 웹 브라우저에서 플레이할 수 있습니다. PC와 모바일 화면을 지원합니다.
 
-Docker Desktop을 켠 뒤:
+1. 단풍이의 안내를 듣고 탐방할 장소를 선택합니다.
+2. 복도·운동장·체육관을 원하는 순서로 방문해 게임에 도전합니다.
+3. 세 게임을 모두 마치면 이름 또는 별명을 입력해 학교 명예의 전당에 기록을 남깁니다.
+
+## 세 장소, 세 가지 수학
+
+| 장소 | 게임 | 활용하는 수학 | 도전 내용 |
+| --- | --- | --- | --- |
+| 학교 복도 | 우유곽 볼링 | 원의 둘레와 반지름, 좌표 | 공의 반지름을 구하고 출발 X좌표를 정해 우유곽 핀을 쓰러뜨리기 |
+| 운동장 | 대각선 송구 작전 | 피타고라스의 정리 | 가로·세로 거리를 이용해 1루수에게 던질 송구 거리 구하기 |
+| 체육관 | 포물선 코트 | 이차함수와 꼭짓점 | 포물선의 꼭짓점을 조절해 수비수와 천장을 피해 슛하기 |
+
+### 복도 — 우유곽 볼링
+
+- 주어진 둘레로 공의 반지름을 구합니다. 게임에서 사용하는 원주율은 **3**입니다.
+- 공의 출발 위치를 **1cm 단위**로 조절합니다. 공은 선택한 X좌표에서 앞으로 직진합니다.
+- 사선 시점과 위에서 보는 좌표평면을 오가며 공과 핀의 위치를 확인할 수 있습니다.
+- 첫 투구는 10핀, 이후 두 투구는 무작위 특별 배치에 도전합니다.
+- 공 크기 문제 10점과 투구마다 최대 10점을 합쳐 **40점 만점**입니다.
+
+### 운동장 — 대각선 송구 작전
+
+- 내야수와 1루수 사이의 가로·세로 거리를 보고 대각선 거리를 구합니다.
+- **가로² + 세로² = 대각선²**을 이용해 답을 입력하면 실제 송구 장면이 재생됩니다.
+- 평면 보기로 경로를 확인하고, 문제를 푼 뒤 해설로 계산을 돌아볼 수 있습니다.
+- 세 문제에 도전하며, 정답마다 10점씩 **30점 만점**입니다.
+
+### 체육관 — 포물선 코트
+
+- 이차함수 **y = a(x − p)² + q**의 꼭짓점 `(p, q)`를 조절합니다.
+- 출발점은 고정되고, 꼭짓점에 따라 계수 `a`가 자동 계산됩니다.
+- 수비수와 천장을 피하면서 골대를 통과하는 궤적을 찾아야 합니다.
+- 세 구간마다 최대 세 번 슛할 수 있습니다. 첫 시도 성공은 300점, 두 번째는 200점, 세 번째는 100점이며 정중앙 득점 보너스를 포함해 **1050점 만점**입니다.
+
+## 기록과 랭킹
+
+게임별 만점이 다르므로 각 점수를 **100점으로 환산한 합계, 총 300점**으로 순위를 정합니다. 동점이면 전체 챌린지 완주 시간이 짧은 기록이 먼저 표시됩니다. 안내와 화면 전환에 걸린 시간도 포함됩니다.
+
+랭킹에는 세 게임을 모두 마치고 이름 등록까지 완료한 기록이 표시됩니다.
+
+## 사용 기술
+
+- **프론트엔드:** React, TypeScript / JavaScript, Vite / esbuild
+- **백엔드:** Python, FastAPI
+- **데이터베이스:** MySQL
+- **실행 환경:** Docker Compose, Nginx
+
+각 게임은 독립된 화면과 API로 구성되어 있으며, 공통 화면에서 장소 선택·진행 상태·최종 랭킹을 연결합니다.
+
+## 로컬에서 실행하기
+
+Docker와 Docker Compose가 필요합니다. Docker Desktop을 사용한다면 먼저 실행해 주세요.
 
 ```sh
-cd "/Users/yooj425/Desktop/MathProject/integrated-game"
+git clone https://github.com/unit3-mathbong/unit3.git
+cd unit3
+cp .env.example .env
 docker compose up --build -d
 ```
 
-http://localhost:8090 에서 시작합니다. Node/Python 설치는 필요 없습니다.
-기존 Mac node_modules 대신 컨테이너에서 의존성을 설치합니다.
+기본 예시 설정을 사용하면 **http://localhost:8090** 에서 시작할 수 있습니다. `.env`의 `PORT`를 바꾸면 접속 포트도 달라집니다. Node.js와 Python 의존성은 컨테이너 안에 설치됩니다.
 
 ```sh
+# 실행 로그 확인
 docker compose logs -f
+
+# 데이터는 유지하고 종료
 docker compose stop
 ```
 
-## 플레이
+게임 기록은 MySQL 볼륨에 저장됩니다. `docker compose down -v`는 해당 데이터도 삭제하므로 일반적인 종료에는 사용하지 마세요.
 
-- 메인 게임 시작 → 볼링 두 단계 → 야구 세 문제 → 농구 세 슛 구간 → 통합 랭킹 등록 → 게임 종료(메인).
-- 개별 게임의 시작/재도전/닉네임 등록 화면 대신 라운드 진행을 사용합니다. 야구는 문제 화면에서 바로 시작합니다.
-- 야구와 농구의 결과는 라운드 종료 시 자동 저장되며, 닉네임은 전체 완주 후 한 번만 입력합니다.
-- 점수 기준은 볼링 6점, 야구 3점, 농구 1050점 그대로입니다. 통합 랭킹에서만 각 게임을 100점으로 환산해 300점 만점으로 정렬합니다.
-- 게임별 디자인, 문제, 애니메이션, 판정은 기존 것을 사용합니다. 공통 진행 바만 추가했습니다.
-- 새로고침하면 같은 탭의 현재 라운드로 돌아옵니다. 진행 중인 게임 자체는 처음부터 시작합니다.
-
-## 구조
+## 프로젝트 구조
 
 ```text
-front/round1/   볼링 (React/Vite)
-front/round2/   야구 (React/esbuild)
-front/round3/   농구 (React/Vite)
-front/shared/  시작 화면, 진행 바, 최종 결과
-backend/round1/ 볼링 API와 판정
-backend/round2/ 야구 API
-backend/round3/ 농구 API와 판정
-backend/shared/ 전체 플레이와 라운드 연결 API
-db/schema.sql  공통 MySQL 스키마
+front/
+  round1/       볼링 화면과 애니메이션
+  round2/       야구 화면과 애니메이션
+  round3/       농구 화면과 궤적 표현
+  shared/       장소 선택, 단풍이 안내, 통합 랭킹, 공통 스타일
+backend/
+  round1/       볼링 문제 생성과 투구 판정
+  round2/       야구 문제 생성과 점수 검증
+  round3/       농구 API와 슛 판정
+  shared/       전체 게임 진행, 랭킹, 관리자 API
+db/             데이터베이스 스키마
+scripts/        배포 스크립트
 ```
 
-같은 주소의 iframe으로 화면을 분리하여 각 게임의 전역 CSS와 레이아웃을 유지합니다.
-API는 `/round1/api/`, `/round2/api/`, `/round3/api/`로 구분하고 `/api/sessions`에서 전체 진행을 관리합니다.
+## 개발 및 운영 참고
 
-## Unit 3 VM 배포
+- **배포 방법:** [DEPLOY.md](DEPLOY.md)
+- **운영 점검 사항:** [PRODUCTION_REVIEW.md](PRODUCTION_REVIEW.md)
+- **관리자 화면:** 로컬 실행 후 `/admin-page`에서 접근합니다. `.env`에 설정한 `ADMIN_TOKEN`으로 인증하며, 키를 설정하지 않으면 관리자 API를 사용할 수 없습니다.
+- 운영 환경에서는 개발용 기본 비밀번호 대신 별도의 DB 비밀번호와 관리자 키를 설정해야 합니다. `.env`와 인증 정보는 Git에 올리지 않습니다.
 
-VM의 `~/integrated-game`에서 실행합니다. VM 전용 `.env`는 웹 루트 밖에 두며 `PORT=8080`을 사용합니다.
+### 통합 동작 확인
+
+실행 중인 Docker Compose 환경에서 다음 명령으로 세 게임 API, 기록 저장, 플레이 순서와 최종 결과를 확인할 수 있습니다.
 
 ```sh
-docker compose -f compose.yaml -f compose.production.yaml up --build -d
-docker compose -f compose.yaml -f compose.production.yaml ps
 docker compose exec -T shared python smoke_test.py
 ```
 
-공개 주소: https://unit3.bssmbc.com
+이 검사는 실제 DB에 테스트 기록을 생성한 뒤, 자신이 생성한 게임 기록을 정리합니다.
 
-프론트는 `0.0.0.0:8080`에서 HTTP를 제공하고 HTTPS는 앞단 중계에서 처리합니다.
-운영 설정은 컨테이너를 `unless-stopped` 정책으로 재시작합니다.
-관리자 키는 VM `.env`의 `ADMIN_TOKEN`이며 Git이나 웹 공개 폴더에 넣지 않습니다.
+---
 
-## DB
+**만든 사람들:** 부산소프트웨어마이스터고등학교 Unit-3 · SM(Sports Math)
 
-MySQL 하나의 `math_games` 데이터베이스를 사용합니다.
-
-| 테이블 | 역할 |
-| --- | --- |
-| round1_games | 볼링 경기와 점수 |
-| round1_attempts | 볼링 시도별 답과 판정 |
-| round2_rankings | 야구 점수와 풀이 시간 |
-| round3_game_results | 농구 경기, 슛, 점수 |
-| game_sessions | 전체 플레이와 다음 라운드 |
-| session_results | 전체 플레이에 연결된 라운드별 기록 |
-| tournament_registrations | 완주 후 한 번 등록하는 닉네임과 등록 시각 |
-
-`tournament_registrations`는 공통 API가 시작할 때 자동 생성합니다. 기존 테이블과 기록을 삭제하지 않습니다.
-랭킹에는 마지막 등록까지 완료한 세션만 표시합니다. 과거 완주 기록은 해당 세션의 결과 화면에서 등록할 수 있습니다.
-
-농구 랭킹 뷰는 `round3_leaderboard`입니다.
-기존 DB의 과거 기록은 자동 복사하지 않았으며 통합 게임 기록은 별도 `math-integrated_math_data` 볼륨에 저장합니다.
-`docker compose down -v`는 이 통합 기록을 삭제하므로 일반 종료는 `stop`을 사용하세요.
-
-## 검증
-
-```sh
-docker compose exec -T round1 python -m pytest -q tests/test_api.py tests/test_circle.py tests/test_split.py tests/test_game.py
-docker compose exec -T round3 python -m pytest -q
-docker compose exec -T shared python smoke_test.py
-```
-
-smoke 테스트는 실제 MySQL에 세 게임 기록을 저장하고 라운드 순서/완주/재시도를 검증한 뒤 테스트가 생성한 기록만 삭제합니다.
+수학을 문제집 밖으로 꺼내, 학교 안에서 직접 플레이해 보는 프로젝트입니다.
