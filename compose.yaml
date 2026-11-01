@@ -3,19 +3,19 @@ x-db-env: &db-env
   MYSQL_HOST: db
   MYSQL_PORT: 3306
   MYSQL_USER: math
-  MYSQL_PASSWORD: ${MYSQL_PASSWORD:-math_local}
+  MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
   MYSQL_DATABASE: math_games
 services:
   db:
     image: mysql:8.4
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-math_root_local}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
       <<: *db-env
     volumes:
       - math_data:/var/lib/mysql
       - ./db/schema.sql:/docker-entrypoint-initdb.d/001_schema.sql:ro
     healthcheck:
-      test: [CMD-SHELL, 'mysqladmin ping -h localhost -uroot -p"$$MYSQL_ROOT_PASSWORD" --silent']
+      test: [CMD-SHELL, 'MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" mysql -uroot -Nse "SELECT 1" >/dev/null']
       interval: 5s
       timeout: 5s
       retries: 40
@@ -36,7 +36,7 @@ services:
     working_dir: /app/round3
     command: [uvicorn, app.main:app, --host, 0.0.0.0, --port, '8000']
     environment:
-      DATABASE_URL: mysql+pymysql://math:${MYSQL_PASSWORD:-math_local}@db:3306/math_games
+      <<: *db-env
     depends_on:
       db: {condition: service_healthy}
   shared:
@@ -44,7 +44,7 @@ services:
     working_dir: /app/shared
     environment:
       <<: *db-env
-      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?Set ADMIN_TOKEN in .env}
     depends_on:
       db: {condition: service_healthy}
   front:

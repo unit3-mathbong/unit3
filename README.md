@@ -68,7 +68,7 @@ Docker와 Docker Compose가 필요합니다. Docker Desktop을 사용한다면 �
 ```sh
 git clone https://github.com/unit3-mathbong/unit3.git
 cd unit3
-cp .env.example .env
+python3 scripts/init_env.py
 docker compose up --build -d
 ```
 

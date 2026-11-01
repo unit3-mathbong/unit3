@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 excluded = {'.git', 'node_modules', 'dist', '.venv', '__pycache__', '.pytest_cache', '.DS_Store'}
 archive = io.BytesIO()
 with tarfile.open(fileobj=archive, mode='w:gz') as tar:
-    for top in ['front', 'backend', 'db', 'compose.yaml', 'compose.production.yaml']:
+    for top in ['front', 'backend', 'db', 'compose.yaml', 'compose.production.yaml', 'scripts/check_deploy_env.py']:
         def filter_entry(info):
             path = Path(info.name)
             if any(part in excluded or part.startswith('.env') for part in path.parts):
@@ -45,7 +45,9 @@ for path in [*Path('front/shared').rglob('*'), *Path('front').glob('round*/index
     path.write_text(text)
 CACHE_VERSION
 test -f ~/integrated-game/.env
+chmod 600 ~/integrated-game/.env
 ln -s ../../.env .env
+python3 scripts/check_deploy_env.py < /dev/null
 docker compose -p math-integrated -f compose.yaml -f compose.production.yaml build > build.log 2>&1 < /dev/null || {{ tail -80 build.log; exit 1; }}
 mkdir -p ~/integrated-game/backups
 umask 077
