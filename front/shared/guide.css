@@ -21,7 +21,7 @@ body #cat-guide-layer[data-place="round1"] #cat-guide{bottom:clamp(28px,8dvh,80p
  body #cat-guide-layer[data-place="round1"] #cat-guide{max-height:calc(92dvh - 74px)}
  #cat-guide>div{padding:16px}
  #cat-guide>div:after{display:none}
- #cat-guide img{display:block;width:250px;height:auto;margin:31px auto 2px}
+ #cat-guide img{display:block;width:250px;height:171px;margin:31px auto 2px}
  #cat-guide p{min-height:0;font-size:14px;line-height:1.8;margin:12px 0}
  #cat-guide button{min-height:48px;width:100%}
 }
