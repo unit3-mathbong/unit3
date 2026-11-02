@@ -40,10 +40,9 @@
   body .throw-button{font-size:16px;min-height:48px}
   body .feedback h3{font-size:18px;line-height:1.6}
   body .solution-steps p{font-size:13px;overflow-wrap:anywhere}
+  body .mission{display:none}
   body .touch-aim{display:grid;gap:8px}
   body .touch-aim input[type=range]{height:36px}
-  body .aim-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-  body .aim-steps button{padding:6px;background:#dff4ff;color:#193d57;font-size:14px}
   body .vertex-controls{display:flex;flex-direction:column;gap:10px;padding:12px;align-items:stretch}
   body .vertex-equation{order:1}
   body .vertex-equation .eyebrow,body .vertex-equation>p,body .coordinate-help{display:none}
