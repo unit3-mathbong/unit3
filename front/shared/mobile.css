@@ -13,9 +13,10 @@
   .mobile-hint[data-expanded=true] .mobile-hint-content{display:block;margin-top:10px}
   .bowling-stage .ball-diagram{width:min(100%,180px);margin:0 auto}
   .bowling-stage .ball-formula-guide{position:static;max-width:100%;justify-content:flex-end}
+  .bowling-stage .ball-formula-guide img{translate:0 25px}
   .bowling-stage .ball-question h1{font-size:18px;padding:8px;margin-bottom:10px}
-  .bowling-stage .ball-question .ball-answer-note{font-size:12px;padding:8px}
   .bowling-stage>div{gap:12px}
+  .bowling-stage>div:has(>h1){min-height:calc(100dvh - 40px)}
   .bowling-stage .bowling-lane{max-width:460px;scroll-margin-top:8px}
   .bowling-stage .w-72{width:100%;max-width:42rem}
   .bowling-stage form button{min-width:76px}
@@ -63,4 +64,11 @@
   body .game-page .concept-banner{display:none}
   body .game-header{margin-bottom:12px}
   body .gym-shell{max-width:700px}
+  .bowling-stage:has(>div>h1){margin:0;padding:0;min-height:0;border:0;box-shadow:none}
+  .bowling-stage>div:has(>h1){min-height:100dvh;padding:8px;gap:8px}
+  .bowling-stage>div>h1{font-size:16px;padding:4px 12px}
+  .bowling-stage .bowling-guide{columns:2;padding:8px 12px;font-size:13px;line-height:1.5}
+  .bowling-stage .bowling-guide h2{column-span:all;font-size:15px}
+  .bowling-stage .bowling-guide p{margin:4px 0}
+  .bowling-stage>div:has(>h1)>button{padding:8px 24px;font-size:16px}
 }

@@ -30,16 +30,12 @@ export function BallSizeScreen({
         <figure className="ball-diagram">
           <img src="/sprites/ball.png" alt="볼링공" className="pixel" data-shake={shake}
             style={shake ? { animation: "shake 0.4s" } : undefined} />
-          <svg viewBox="0 0 320 240" role="img" aria-label="공의 둘레를 나타내는 호와 중심에서 가장자리까지의 반지름 r">
-            <path d="M 91 166 A 82 82 0 1 1 229 166" fill="none" stroke="#b84d16" strokeWidth="5" />
-            <path d="m 216 162 13 4 3 -14" fill="none" stroke="#b84d16" strokeWidth="4" />
+          <svg viewBox="0 0 320 240" role="img" aria-label="공의 중심에서 가장자리까지의 반지름 r">
             <circle cx="160" cy="120" r="5" fill="#fffbea" />
             <path d="M 160 120 H 228" stroke="#fffbea" strokeWidth="4" />
-            <text x="184" y="109" fill="#fffbea" fontSize="19" fontWeight="bold">r = ?</text>
-            <text x="160" y="224" textAnchor="middle" fill="#193d57" fontSize="16">호: 문제에 주어진 둘레</text>
+            <text x="236" y="127" fill="#193d57" fontSize="19" fontWeight="bold">r = ?</text>
           </svg>
         </figure>
-        <p className="ball-answer-note">구할 값: 지름이 아닌 <b>반지름 r (cm)</b> · 원주율은 3</p>
       </section>
       <div className="w-72">
         <NumberAnswerForm onSubmit={onSubmit} disabled={submitting} />
