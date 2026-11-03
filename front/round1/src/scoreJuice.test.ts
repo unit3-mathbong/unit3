@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { playScoreJuice } from "./scoreJuice";
+import { playScoreJuice, revealSteps } from "./scoreJuice";
 
 function board() {
   const score = document.createElement("strong");
@@ -34,4 +34,18 @@ it("animates nothing when the visitor asked for reduced motion", () => {
   const elements = board();
   expect(playScoreJuice({ ...elements, from: 3, to: 13 })).toBeNull();
   expect(elements.score.textContent).toBe("13");
+});
+
+it("reveals solution steps one at a time and leaves them visible", () => {
+  const steps = [1, 2, 3].map(() => document.body.appendChild(document.createElement("p")));
+  const tween = revealSteps(steps)!;
+  tween.progress(.2);
+  expect(Number(steps[2].style.opacity)).toBeLessThan(1);
+  tween.progress(1);
+  expect(steps.every(step => step.style.opacity === "")).toBe(true);
+});
+
+it("skips the reveal when there are no steps", () => {
+  expect(revealSteps([])).toBeNull();
+  expect(revealSteps(null)).toBeNull();
 });
