@@ -10,9 +10,21 @@ def test_bank_shot_scores_without_swish_bonus():
     assert score_game([[SimpleNamespace(a=-.1, b=1.14)]], [level])[:2] == (300, 1)
 
 
-def test_wall_blocks_before_board():
+def test_wall_deflects_the_shot_away_from_the_board():
     level = {"x": 9, "y": 3.5, "rim": .62, "obstacles": [(4, .6, 0, 8)]}
-    assert not evaluate(-.1, 1.14, level)["success"]
+    result = evaluate(-.1, 1.14, level)
+    assert not result["success"]
+    assert result["deflected"]
+
+
+def test_a_deflected_goal_still_scores_but_only_half():
+    # The wall clips the ball on the way up; it carries on and drops through the hoop.
+    level = {"x": 9, "y": 3.5, "rim": .62, "obstacles": [(3, .3, 0, 4)]}
+    result = evaluate(-.09, 1.018, level)
+    assert result["success"]
+    assert result["deflected"]
+    assert not result["perfect"]
+    assert score_game([[SimpleNamespace(a=-.09, b=1.018)]], [level])[:2] == (150, 1)
 
 
 def test_rim_bounce_in_and_out():

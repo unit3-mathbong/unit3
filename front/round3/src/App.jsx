@@ -97,8 +97,10 @@ export default function App() {
       const ball = { ...frames[Math.min(frames.length - 1, Math.floor(flightTime / 1000 * 120))], shotTime: elapsed / 1000, held: elapsed < windup };
       if (elapsed < duration) { setGame(g => ({ ...g, ball })); animation.current = requestAnimationFrame(frame); return; }
       const done = outcome.success || attempt === 3;
-      const bonus = outcome.success ? (4 - attempt) * 100 + (outcome.perfect ? 50 : 0) : 0;
-      setGame(g => ({ ...g, phase: done ? 'round-end' : 'aim', points: g.points + bonus, goals: g.goals + Number(outcome.success), ball: done ? ball : null, history: outcome.success ? g.history : [...g.history, shot], results: done ? [...g.results, outcome.success] : g.results, message: outcome.success ? `${outcome.perfect ? '퍼펙트 스위시!' : outcome.bank ? '뱅크 슛 성공!' : '슛 성공!'} +${bonus}점. 멋진 포물선이에요.` : `${outcome.reason} ${done ? '이번 라운드가 끝났어요.' : `남은 기회 ${3 - attempt}번.`}` }));
+      const base = (4 - attempt) * 100;
+      // 수비수나 장애물에 맞고 들어간 공도 득점이지만, 조준한 대로 들어간 건 아니라 절반이다.
+      const bonus = !outcome.success ? 0 : outcome.deflected ? base / 2 : base + (outcome.perfect ? 50 : 0);
+      setGame(g => ({ ...g, phase: done ? 'round-end' : 'aim', points: g.points + bonus, goals: g.goals + Number(outcome.success), ball: done ? ball : null, history: outcome.success ? g.history : [...g.history, shot], results: done ? [...g.results, outcome.success] : g.results, message: outcome.success ? outcome.deflected ? `맞고 들어갔어요! +${bonus}점. 조준대로 들어가면 ${base}점이에요.` : `${outcome.perfect ? '퍼펙트 스위시!' : outcome.bank ? '뱅크 슛 성공!' : '슛 성공!'} +${bonus}점. 멋진 포물선이에요.` : `${outcome.reason} ${done ? '이번 라운드가 끝났어요.' : `남은 기회 ${3 - attempt}번.`}` }));
       // 실패는 기회가 남아 있어 득점 이벤트가 아니다. 들어간 순간에만 점수판을 굴린다.
       if (bonus) {
         if (gain.current) gain.current.textContent = `+${bonus}`;
@@ -153,6 +155,6 @@ export default function App() {
         <details className="obstacle-details"><summary>수비수 · 천장 정보</summary>{(level.defenders || []).map((defender, i) => <p key={`defender-${i}`}>수비수 {i + 1} · 키 {defender.height} · 좌우 이동 및 점프 블록</p>)}{level.obstacles.map((box, i) => <p key={i}>{box.bottom === 0 ? '수비수' : '천장'} · x={box.x}~{box.x + box.width} · {box.bottom === 0 ? `높이 ${box.top}` : `아랫면 ${box.bottom}`}</p>)}</details>
       </section></div>
     </main>
-    <dialog ref={panelRef} className="game-dialog" onCancel={() => setPanel(null)} onClose={() => setPanel(null)} aria-label={panel === 'ranking' ? '게임 랭킹' : '조작 방법'}><button className="dialog-close" onClick={() => setPanel(null)} autoFocus>닫기 ×</button>{panel === 'ranking' ? <Leaderboard refresh={refresh} /> : <section className="help-panel"><p className="eyebrow">HOW TO PLAY</p><h2>꼭짓점을 옮겨 골을 넣으세요.</h2><p><b>p · 좌우 위치</b><br />공이 가장 높이 올라가는 지점을 좌우로 옮깁니다.</p><p><b>q · 최고 높이</b><br />수비수 위로, 천장 아래로 지나도록 높이를 조절합니다.</p><p>y = a(x − p)² + q<br />출발점 (0, 2)을 유지하도록 a = (2 − q) / p²가 자동 계산됩니다. 표시된 a는 반올림값이고 실제 판정은 원래 정밀도를 사용합니다.</p><p>코트를 터치하거나 드래그하면 꼭짓점이 그 자리로 옮겨져요.</p><p>슛 버튼 또는 Space로 던지세요. 각 구간마다 기회는 3번. 실패한 궤적을 보고 다시 조절하세요.</p><p>첫 슛 300점 · 두 번째 200점 · 세 번째 100점. 정중앙 득점 +50점. 3골과 900점 이상이면 S등급!</p></section>}</dialog>
+    <dialog ref={panelRef} className="game-dialog" onCancel={() => setPanel(null)} onClose={() => setPanel(null)} aria-label={panel === 'ranking' ? '게임 랭킹' : '조작 방법'}><button className="dialog-close" onClick={() => setPanel(null)} autoFocus>닫기 ×</button>{panel === 'ranking' ? <Leaderboard refresh={refresh} /> : <section className="help-panel"><p className="eyebrow">HOW TO PLAY</p><h2>꼭짓점을 옮겨 골을 넣으세요.</h2><p><b>p · 좌우 위치</b><br />공이 가장 높이 올라가는 지점을 좌우로 옮깁니다.</p><p><b>q · 최고 높이</b><br />수비수 위로, 천장 아래로 지나도록 높이를 조절합니다.</p><p>y = a(x − p)² + q<br />출발점 (0, 2)을 유지하도록 a = (2 − q) / p²가 자동 계산됩니다. 표시된 a는 반올림값이고 실제 판정은 원래 정밀도를 사용합니다.</p><p>코트를 터치하거나 드래그하면 꼭짓점이 그 자리로 옮겨져요.</p><p>슛 버튼 또는 Space로 던지세요. 각 구간마다 기회는 3번. 실패한 궤적을 보고 다시 조절하세요.</p><p>첫 슛 300점 · 두 번째 200점 · 세 번째 100점. 정중앙 득점 +50점. 수비수나 천장에 맞고 들어가면 절반만 받아요. 3골과 900점 이상이면 S등급!</p></section>}</dialog>
   </div>;
 }

@@ -36,7 +36,7 @@ export function simulateShot(a, b, level, record = true, startTime = 0) {
   const boxes = [...level.obstacles.map(box => ({ ...box, kind: 'wall', bounce: .55 })),
     { x: level.x + 32/49, width: 12/49, bottom: level.y - 11/49, top: level.y + 75/49, kind: 'board', bounce: .72 }];
   let x = 0, y = 2, vx = 6.25, vy = b * 6.25;
-  let success = false, perfect = false, bank = false, rimHit = false, dead = false, scoredAt = Infinity;
+  let success = false, perfect = false, bank = false, rimHit = false, deflected = false, dead = false, scoredAt = Infinity;
   let end = 15.5, settled = 0;
   const frames = [], contacts = [];
   function contact(nx, ny, depth, bounce, kind, t) {
@@ -48,7 +48,10 @@ export function simulateShot(a, b, level, record = true, startTime = 0) {
     if (!success && !dead) {
       if (kind === 'board') bank = true;
       if (kind === 'rim') rimHit = true;
-      if (kind === 'wall' || kind === 'floor' || kind === 'boundary') dead = true;
+      // 수비수와 장애물은 슛을 끝내지 않는다. 맞고 튄 공도 골대로 떨어지면 득점이고,
+      // 대신 점수를 절반만 준다. 바닥과 좌우 경계는 그대로 그 자리에서 끝이다.
+      if (kind === 'wall') deflected = true;
+      if (kind === 'floor' || kind === 'boundary') dead = true;
     }
     if (record) contacts.push({ t, x, y, nx, ny, vx, vy, kind });
   }
@@ -80,7 +83,7 @@ export function simulateShot(a, b, level, record = true, startTime = 0) {
       const crossX=oldX+(x-oldX)*(oldY-level.y)/(oldY-y);
       if(Math.abs(crossX-level.x)<=level.rim-radius-rimRadius) {
         success=true; scoredAt=t; end=crossX;
-        perfect=!bank&&!rimHit&&Math.abs(crossX-level.x)<.12;
+        perfect=!bank&&!rimHit&&!deflected&&Math.abs(crossX-level.x)<.12;
         vx*=.18;
       }
     }
@@ -92,7 +95,7 @@ export function simulateShot(a, b, level, record = true, startTime = 0) {
     settled=y===radius&&Math.abs(vy)<.25?settled+1:0;
     if(settled>240)break;
   }
-  return {success,perfect,end,bank,rimHit,frames,contacts,reason:success?'':'림이나 장애물에 맞았거나 골대를 벗어났어요. 꼭짓점을 조절해 보세요.'};
+  return {success,perfect,deflected,end,bank,rimHit,frames,contacts,reason:success?'':'골대를 통과하지 못했어요. 꼭짓점을 조절해 보세요.'};
 }
 
 // 공이 바닥에 내려앉은 뒤로도 매 스텝 접촉이 쌓여서, 한 번의 슛에 바닥 접촉만
