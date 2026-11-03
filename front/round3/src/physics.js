@@ -85,12 +85,21 @@ export function simulateShot(a, b, level, record = true, startTime = 0) {
       }
     }
     if(dead&&!success)end=Math.min(end,Math.max(.001,x));
-    if(record&&step%4===0)frames.push({t,x,y,net:success?Math.sin((t-scoredAt)*17)*Math.exp(-(t-scoredAt)*2.8):0,scored:success});
+    // since는 득점 이후 흐른 시간이다. 연출이 프레임마다 스스로 나이를 알 수 있어야
+    // 골 순간에만 반응하고 사라진다. 아직 안 들어갔으면 -1.
+    if(record&&step%4===0)frames.push({t,x,y,net:success?Math.sin((t-scoredAt)*17)*Math.exp(-(t-scoredAt)*2.8):0,scored:success,since:success?t-scoredAt:-1});
     if(!record&&(success||dead))break;
     settled=y===radius&&Math.abs(vy)<.25?settled+1:0;
     if(settled>240)break;
   }
   return {success,perfect,end,bank,rimHit,frames,contacts,reason:success?'':'림이나 장애물에 맞았거나 골대를 벗어났어요. 꼭짓점을 조절해 보세요.'};
+}
+
+// 공이 바닥에 내려앉은 뒤로도 매 스텝 접촉이 쌓여서, 한 번의 슛에 바닥 접촉만
+// 200개가 넘는다. 벽·림·백보드는 다가올 때만 기록되므로 충돌마다 한 번뿐이다.
+// 연출에 쓸 것은 슛의 성패를 가른 그 한 번들이다.
+export function impactPoints(contacts) {
+  return contacts.filter(hit => hit.kind !== 'floor' && hit.kind !== 'boundary');
 }
 
 export function evaluate(a,b,level) { return simulateShot(a,b,level,false); }

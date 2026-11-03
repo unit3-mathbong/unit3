@@ -8,7 +8,7 @@ const X = x => ox + x * scale;
 const verticalScale = 40;
 const Y = y => oy - y * verticalScale;
 
-function draw(ctx, { level, a, b, valid, ball, history, success, grid, defenderTime = 0 }) {
+function draw(ctx, { level, a, b, valid, ball, contacts = [], history, grid, defenderTime = 0 }) {
   const rect = (x, y, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
   const line = (x, y, xx, yy, color, width = 1) => {
     ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(xx, yy); ctx.stroke();
@@ -175,7 +175,45 @@ function draw(ctx, { level, a, b, valid, ball, history, success, grid, defenderT
      ctx.fillStyle='#df8140';ctx.beginPath();
      ctx.ellipse(hx+side*level.rim*scale,hy,rimRadius*scale,rimRadius*verticalScale,0,0,Math.PI*2);ctx.fill();
    }
-   if (success || ball?.scored) { rect(342, 84, 257, 56, '#126249'); text('GOAL! NICE SHOT.', 360, 120, '#e8ffc8', 22); }
+   // contacts에는 충돌 좌표와 법선이 이미 들어 있다. 좌표를 다시 구할 것 없이
+   // 맞은 자리에서 맞은 방향으로 튀긴다. ball.t가 지금 재생 중인 비행 시각이다.
+   if (ball) for (const hit of contacts) {
+     const age = ball.t - hit.t;
+     if (age < 0 || age > .4) continue;
+     const step = Math.floor(age * 24);
+     // 법선은 월드 좌표다. 가로 49 / 세로 40 배율을 먹여야 화면에서 같은 방향이 된다.
+     let dirX = hit.nx * scale, dirY = -hit.ny * verticalScale;
+     const length = Math.hypot(dirX, dirY) || 1;
+     dirX /= length; dirY /= length;
+     const distance = 8 + step * 5.5, size = Math.max(3, 8 - step);
+     ctx.save();
+     ctx.globalAlpha = 1 - age / .4;
+     ctx.fillStyle = hit.kind === 'wall' ? '#f5b731' : '#df8140';
+     for (const spread of [-1, -.66, -.33, 0, .33, .66, 1]) {
+       const sx = dirX * Math.cos(spread) - dirY * Math.sin(spread);
+       const sy = dirX * Math.sin(spread) + dirY * Math.cos(spread);
+       ctx.fillRect(X(hit.x) + sx * distance - size / 2, Y(hit.y) + sy * distance - size / 2, size, size);
+     }
+     ctx.restore();
+   }
+   // 골 순간에만, 그리고 잠깐만. 예전처럼 라운드가 끝날 때까지 박스를 띄워 두면
+   // 300점짜리 순간과 100점짜리 순간이 화면에서 구분되지 않는다.
+   const since = ball?.since ?? -1;
+   if (since >= 0) {
+     // 12fps 계단. 캔버스가 pixelated라 매끈한 원형 링은 혼자 겉돈다.
+     const step = Math.floor(since * 12);
+     // 배너와 같은 초록. 흰색은 연한 하늘색 체육관 벽에서 거의 안 보인다.
+     ctx.save(); ctx.strokeStyle = '#126249'; ctx.lineWidth = 4;
+     for (const delay of [0, 2, 4]) {
+       const age = step - delay;
+       if (age < 0 || age > 7) continue;
+       const r = 12 + age * 9;
+       ctx.globalAlpha = 1 - age / 8;
+       ctx.strokeRect(hx - r, hy - r * .8, r * 2, r * 1.6);
+     }
+     ctx.restore();
+     if (since < 1.1) { rect(342, 84, 257, 56, '#126249'); text('GOAL! NICE SHOT.', 360, 120, '#e8ffc8', 22); }
+   }
 }
 
 export default function Court(props) {

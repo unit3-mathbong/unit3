@@ -29,11 +29,25 @@ it("skips the kick when nothing was scored", () => {
   expect(elements.board.style.transform).toBe("");
 });
 
-it("animates nothing when the visitor asked for reduced motion", () => {
+it("shows the gain without motion when the visitor asked for reduced motion", () => {
   vi.mocked(window.matchMedia).mockReturnValueOnce({ matches: true } as MediaQueryList);
   const elements = board();
-  expect(playScoreJuice({ ...elements, from: 3, to: 13 })).toBeNull();
+  const timeline = playScoreJuice({ ...elements, from: 3, to: 13 })!;
   expect(elements.score.textContent).toBe("13");
+  expect(elements.board.style.transform).toBe("");
+  timeline.progress(.5);
+  expect(elements.gain.style.opacity).toBe("1");
+  timeline.progress(1);
+  expect(elements.gain.style.opacity).toBe("0");
+});
+
+it("pads the rolling score the same way the scoreboard does", () => {
+  const elements = board();
+  const timeline = playScoreJuice({ ...elements, from: 0, to: 300, format: value => String(value).padStart(4, "0") })!;
+  timeline.progress(.5);
+  expect(elements.score.textContent).toHaveLength(4);
+  timeline.progress(1);
+  expect(elements.score.textContent).toBe("0300");
 });
 
 it("reveals solution steps one at a time and leaves them visible", () => {
