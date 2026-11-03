@@ -3,6 +3,7 @@ import { submitBowl } from "../api";
 import type { BowlResult, SplitProblem } from "../types";
 import { ResultScreen } from "./ResultScreen";
 import { PerspectiveLane } from "./PerspectiveLane";
+import { playScoreJuice } from "../scoreJuice";
 
 export function BowlingPlay({ problem, gameId, number, onRestart }: { problem: SplitProblem; gameId: string; number: number; onRestart: () => void }) {
   const [aim, setAim] = useState(problem.start_x ?? 53);
@@ -17,7 +18,11 @@ export function BowlingPlay({ problem, gameId, number, onRestart }: { problem: S
   const pending = useRef<{ aim: number; turn: number } | null>(null);
   const lock = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); cancelAnimationFrame(animation.current); }, []);
+  const board = useRef<HTMLDivElement>(null);
+  const scoreText = useRef<HTMLElement>(null);
+  const gain = useRef<HTMLSpanElement>(null);
+  const juice = useRef<gsap.core.Timeline | null>(null);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); cancelAnimationFrame(animation.current); juice.current?.kill(); }, []);
   const allPins = problem.play_pins ?? [];
   const playDiameter = problem.play_ball_diameter ?? problem.ball_diameter * .66;
   const visualDiameter = playDiameter;
@@ -52,8 +57,11 @@ export function BowlingPlay({ problem, gameId, number, onRestart }: { problem: S
       timer.current = setTimeout(() => {
         cancelAnimationFrame(animation.current);
         setElapsed(duration);
-        setScore(response.score ?? score + response.points);
+        const earned = response.score ?? score + response.points;
+        setScore(earned);
         setPhase('result');
+        juice.current?.kill();
+        juice.current = playScoreJuice({ board: board.current, score: scoreText.current, gain: gain.current, from: score, to: earned });
         pending.current = null;
         lock.current = false;
       }, duration * 1000);
@@ -72,10 +80,12 @@ export function BowlingPlay({ problem, gameId, number, onRestart }: { problem: S
     }
   }
   if (phase === 'finished' && result) return <ResultScreen result={{ ...result, stage: 'finished', correct: true, attempts_used: 3, outcome: 'spare', explanation: result.explanation ?? '' }} number={number} gameId={gameId} onRestart={onRestart} />;
-  return <div className="bowling-play">
+  return <div className="bowling-play" ref={board}>
     <header className="bowl-header">
       <div><span className="bowl-turn">{turn} / 3 투구</span><h2>{fullRack ? '풀 랙 도전' : '스플릿 도전'}</h2></div>
-      <p className="bowl-score" aria-label={`현재 점수 ${score} / 40점`}><strong>{score}</strong> / 40점</p>
+      <p className="bowl-score" aria-label={`현재 점수 ${score} / 40점`}><strong ref={scoreText}>{score}</strong> / 40점
+        {result && <span ref={gain} className={`bowl-gain ${result.points ? '' : 'is-zero'}`} aria-hidden="true">+{result.points}</span>}
+      </p>
     </header>
     <div className={`bowl-game-view ${view === 'top' ? 'is-top-view' : ''}`}>
       <button className="lane-view-toggle" type="button" aria-pressed={view === 'top'} onClick={() => setView(view === 'top' ? 'perspective' : 'top')}>{view === 'top' ? '사선 시점으로 보기' : '위에서 평면으로 보기'}</button>

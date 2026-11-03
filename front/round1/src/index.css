@@ -13,7 +13,9 @@
 .bowl-mission{background:#fffbea;color:#193d57;border:2px solid #193d57;padding:10px 12px;font-size:15px;text-align:left}
 .bowl-header{display:flex;align-items:center;justify-content:space-between;gap:16px;text-align:left;margin-bottom:12px}
 .bowl-turn{font-size:12px}.bowling-play .bowl-header h2{margin:2px 0;font-size:24px}
-.bowl-score{white-space:nowrap;font-size:12px}.bowl-score strong{font-size:28px;color:#54cc52}
+.bowl-score{position:relative;white-space:nowrap;font-size:12px}.bowl-score strong{font-size:28px;color:#54cc52;font-variant-numeric:tabular-nums}
+.bowl-gain{position:absolute;right:0;bottom:100%;font-size:20px;color:#54cc52;-webkit-text-stroke:3px #193d57;paint-order:stroke;pointer-events:none;opacity:0}
+.bowl-gain.is-zero{color:#8fa6b2}
 .bowl-objective{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.bowl-objective h3{font-size:16px;font-weight:bold;margin:0}.bowl-objective>span{font-size:12px;color:#246332}
 .bowl-givens{display:flex;gap:8px;margin:12px 0;flex-wrap:wrap}.bowl-givens>div{flex:1;min-width:75px;border-left:3px solid #54cc52;padding-left:8px}.bowl-givens dt{font-size:11px}.bowl-givens dd{font-size:14px;font-weight:bold;margin:4px 0 0}
 .bowling-play .bowl-mission p{font-size:14px;margin:0}
