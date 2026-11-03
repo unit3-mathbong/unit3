@@ -30,6 +30,11 @@ export function cmToPct(cm: number, top = PIN_ROW_PCT[5]): number {
   return VANISHING_LEFT_PCT + (cm / LANE_WIDTH_CM - 0.5) * laneWidthPct(top);
 }
 
+// Inverse of cmToPct: screen left % on a floor row back to lane cm.
+export function pctToCm(pct: number, top = BALL_START_TOP_PCT): number {
+  return ((pct - VANISHING_LEFT_PCT) / laneWidthPct(top) + 0.5) * LANE_WIDTH_CM;
+}
+
 /** 공이 지나가면서 실제로 닿는 핀들 (애니메이션용). 채점은 서버가 한다. */
 export function knockedPins(pins: number[], ballX: number, ballDiameter: number, pinShift = 0): number[] {
   const reach = ballDiameter / 2 + PIN_RADIUS_CM;

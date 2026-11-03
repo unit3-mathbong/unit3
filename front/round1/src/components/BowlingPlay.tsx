@@ -3,6 +3,7 @@ import { submitBowl } from "../api";
 import type { BowlResult, SplitProblem } from "../types";
 import { ResultScreen } from "./ResultScreen";
 import { PerspectiveLane } from "./PerspectiveLane";
+import { playScoreJuice } from "../scoreJuice";
 
 export function BowlingPlay({ problem, gameId, number, onRestart }: { problem: SplitProblem; gameId: string; number: number; onRestart: () => void }) {
   const [aim, setAim] = useState(problem.start_x ?? 53);
@@ -17,7 +18,11 @@ export function BowlingPlay({ problem, gameId, number, onRestart }: { problem: S
   const pending = useRef<{ aim: number; turn: number } | null>(null);
   const lock = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); cancelAnimationFrame(animation.current); }, []);
+  const board = useRef<HTMLDivElement>(null);
+  const scoreText = useRef<HTMLElement>(null);
+  const gain = useRef<HTMLSpanElement>(null);
+  const juice = useRef<gsap.core.Timeline | null>(null);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); cancelAnimationFrame(animation.current); juice.current?.kill(); }, []);
   const allPins = problem.play_pins ?? [];
   const playDiameter = problem.play_ball_diameter ?? problem.ball_diameter * .66;
   const visualDiameter = playDiameter;
@@ -52,8 +57,11 @@ export function BowlingPlay({ problem, gameId, number, onRestart }: { problem: S
       timer.current = setTimeout(() => {
         cancelAnimationFrame(animation.current);
         setElapsed(duration);
-        setScore(response.score ?? score + response.points);
+        const earned = response.score ?? score + response.points;
+        setScore(earned);
         setPhase('result');
+        juice.current?.kill();
+        juice.current = playScoreJuice({ board: board.current, score: scoreText.current, gain: gain.current, from: score, to: earned });
         pending.current = null;
         lock.current = false;
       }, duration * 1000);
@@ -72,20 +80,22 @@ export function BowlingPlay({ problem, gameId, number, onRestart }: { problem: S
     }
   }
   if (phase === 'finished' && result) return <ResultScreen result={{ ...result, stage: 'finished', correct: true, attempts_used: 3, outcome: 'spare', explanation: result.explanation ?? '' }} number={number} gameId={gameId} onRestart={onRestart} />;
-  return <div className="bowling-play">
+  return <div className="bowling-play" ref={board}>
     <header className="bowl-header">
       <div><span className="bowl-turn">{turn} / 3 투구</span><h2>{fullRack ? '풀 랙 도전' : '스플릿 도전'}</h2></div>
-      <p className="bowl-score" aria-label={`현재 점수 ${score} / 40점`}><strong>{score}</strong> / 40점</p>
+      <p className="bowl-score" aria-label={`현재 점수 ${score} / 40점`}><strong ref={scoreText}>{score}</strong> / 40점
+        {result && <span ref={gain} className={`bowl-gain ${result.points ? '' : 'is-zero'}`} aria-hidden="true">+{result.points}</span>}
+      </p>
     </header>
     <div className={`bowl-game-view ${view === 'top' ? 'is-top-view' : ''}`}>
       <button className="lane-view-toggle" type="button" aria-pressed={view === 'top'} onClick={() => setView(view === 'top' ? 'perspective' : 'top')}>{view === 'top' ? '사선 시점으로 보기' : '위에서 평면으로 보기'}</button>
-      <PerspectiveLane view={view} pins={pins} diameter={visualDiameter} startX={startX} arrowY={problem.arrow_y ?? 24.8} aim={aim} result={result} elapsed={elapsed} />
+      <PerspectiveLane view={view} pins={pins} diameter={visualDiameter} startX={startX} arrowY={problem.arrow_y ?? 24.8} aim={aim} result={result} elapsed={elapsed} onAim={phase === 'aim' && !error ? setAim : undefined} />
     </div>
     <div className="bowl-controls">
       <label htmlFor="bowl-aim">공의 X좌표 <strong>{aim}cm</strong></label>
       <input id="bowl-aim" type="range" min="0" max="105" step="1" value={aim} aria-valuetext={`${aim}cm`} aria-describedby="bowl-aim-help" disabled={phase !== 'aim' || Boolean(error)} onChange={e => setAim(Number(e.target.value))} />
       <div id="bowl-aim-help" className="bowl-directions"><span>0cm 왼쪽</span><span>선택한 위치에서 직진</span><span>105cm 오른쪽</span></div>
-      <p className={`bowl-feedback ${phase === 'result' ? 'has-result' : ''}`} role="status">{phase === 'result' && result ? resultText(result) : phase === 'rolling' ? '공이 굴러가고 있어요…' : '점선은 공의 직진 경로예요. 시점을 바꿔 핀과 공의 좌표를 확인하세요.'}</p>
+      <p className={`bowl-feedback ${phase === 'result' ? 'has-result' : ''}`} role="status">{phase === 'result' && result ? resultText(result) : phase === 'rolling' ? '공이 굴러가고 있어요…' : '레인을 좌우로 드래그해 공을 옮겨 보세요. 점선은 공의 직진 경로예요.'}</p>
       <div className="bowl-actions">
         <button disabled={phase !== 'aim' || Boolean(error) || aim === 0} onClick={() => setAim(aim - 1)} aria-label="왼쪽으로 1cm"><svg className="bowl-step-arrow" viewBox="0 0 24 16" aria-hidden="true"><path d="M21 8H3M9 2L3 8L9 14" /></svg>−1cm</button>
         {phase === 'result' ? <button onClick={next}>{turn === 3 ? '볼링 결과 보기' : '다음 투구 →'}</button> : <button onClick={roll} disabled={phase !== 'aim'}>{phase === 'rolling' ? '공이 굴러갑니다…' : error ? '같은 투구 다시 확인' : '공 굴리기!'}</button>}
@@ -93,6 +103,6 @@ export function BowlingPlay({ problem, gameId, number, onRestart }: { problem: S
       </div>
       {error && <p role="alert">{error}</p>}
     </div>
-    <details className="pin-coordinates" key={turn}><summary>조준하는 법 · 핀 좌표</summary><p>공의 X좌표를 1cm씩 옮겨 출발 위치를 정하세요. 충돌 전까지 X좌표를 유지하며 앞으로 굴러가요. 격자는 10cm 간격이에요.</p><p>공의 가장자리가 레인 밖에 있으면 거터, 0점이에요.</p><p>공 지름 {playDiameter}cm · 핀 지름 {problem.pin_diameter ?? 12}cm</p><div>{pins.map(pin => <span key={pin.id}>{pin.id}번 ({pin.x}, {pin.y})</span>)}</div><p>좌표는 (x, y)예요. 왼쪽 아래가 원점이고, y는 앞쪽 거리예요.</p></details>
+    <details className="pin-coordinates" key={turn}><summary>조준하는 법 · 핀 좌표</summary><p>레인을 좌우로 드래그하거나 공의 X좌표를 1cm씩 옮겨 출발 위치를 정하세요. 충돌 전까지 X좌표를 유지하며 앞으로 굴러가요. 격자는 10cm 간격이에요.</p><p>공의 가장자리가 레인 밖에 있으면 거터, 0점이에요.</p><p>공 지름 {playDiameter}cm · 핀 지름 {problem.pin_diameter ?? 12}cm</p><div>{pins.map(pin => <span key={pin.id}>{pin.id}번 ({pin.x}, {pin.y})</span>)}</div><p>좌표는 (x, y)예요. 왼쪽 아래가 원점이고, y는 앞쪽 거리예요.</p></details>
   </div>;
 }

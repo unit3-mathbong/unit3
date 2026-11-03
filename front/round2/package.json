@@ -4,13 +4,14 @@
   "version": "0.1.0",
   "scripts": {
     "dev": "esbuild src/main.jsx --bundle --format=esm --jsx=automatic --outdir=dist && python3 -m http.server 5180 --bind 127.0.0.1 --directory .",
-    "build": "esbuild src/main.jsx --bundle --format=esm --jsx=automatic --outdir=dist",
+    "build": "esbuild src/main.jsx --bundle --format=esm --jsx=automatic --minify --keep-names --outdir=dist",
     "start": "npm run dev"
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.1.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "gsap": "^3.15.0",
     "lucide-react": "^0.468.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

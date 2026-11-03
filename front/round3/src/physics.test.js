@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rounds, evaluate, animateShot, simulateShot, radius, rimRadius } from './physics.js';
+import { rounds, evaluate, animateShot, simulateShot, impactPoints, radius, rimRadius } from './physics.js';
 import { fromVertex } from './vertex.js';
 
 test('vertex controls preserve the release point and allow every round to be cleared', () => {
@@ -57,10 +57,50 @@ test('backboard reflects a bank shot into the rim without a swish bonus', () => 
   assert.ok(frames.every(frame => Number.isFinite(frame.x) && frame.y >= radius));
 });
 
-test('a wall before the backboard still blocks the shot', () => {
+test('frames carry the age of the goal so the court effect can fade itself out', () => {
+  const level = { x: 9, y: 3.5, rim: .62, obstacles: [] };
+  const frames = animateShot(-.1, 1.14, level);
+  const scored = frames.findIndex(frame => frame.scored);
+  assert.ok(scored > 0);
+  assert.ok(frames.slice(0, scored).every(frame => frame.since === -1));
+  assert.ok(frames[scored].since >= 0 && frames[scored].since < .05);
+  // 골 이후로는 단조 증가해야 연출이 한 번만 재생된다.
+  const after = frames.slice(scored).map(frame => frame.since);
+  assert.ok(after.every((value, i) => i === 0 || value > after[i - 1]));
+  assert.ok(after.at(-1) > 1.1);
+
+  const missed = animateShot(-.4, 1.14, level);
+  assert.ok(missed.every(frame => frame.since === -1));
+});
+
+test('a wall before the backboard deflects the shot away instead of ending it', () => {
   const result = evaluate(-.1, 1.14, { x: 9, y: 3.5, rim: .62, obstacles: [{ x: 4, width: .6, bottom: 0, top: 8 }] });
   assert.equal(result.success, false);
   assert.equal(result.bank, false);
+  assert.equal(result.deflected, true);
+});
+
+// 서버 app/physics.py의 같은 이름 테스트와 짝이다. 둘이 어긋나면 기록이 거부된다.
+test('a deflected ball that still drops through the hoop scores', () => {
+  const level = { x: 9, y: 3.5, rim: .62, obstacles: [{ x: 3, width: .3, bottom: 0, top: 4 }] };
+  const result = evaluate(-.09, 1.018, level);
+  assert.equal(result.success, true);
+  assert.equal(result.deflected, true);
+  assert.equal(result.perfect, false);
+});
+
+test('impacts keep the collision that decided the shot and drop the floor rest', () => {
+  const blocked = simulateShot(-.1, 1.14, { x: 9, y: 3.5, rim: .62, obstacles: [{ x: 4, width: .6, bottom: 0, top: 8 }] });
+  // 바닥에 내려앉은 뒤로도 접촉이 쌓여서 대부분이 floor다. 그대로 그리면 바닥이 파편밭이 된다.
+  assert.ok(blocked.contacts.filter(hit => hit.kind === 'floor').length > 100);
+  const impacts = impactPoints(blocked.contacts);
+  assert.deepEqual(impacts.map(hit => hit.kind), ['wall']);
+  assert.ok(impacts.every(hit => Number.isFinite(hit.nx) && Number.isFinite(hit.ny) && Number.isFinite(hit.t)));
+
+  // 백보드를 맞고 들어간 슛은 그 백보드 접촉이 남아야 한다.
+  const banked = simulateShot(-.1, 1.14, { x: 9, y: 3.5, rim: .62, obstacles: [] });
+  assert.equal(banked.bank, true);
+  assert.ok(impactPoints(banked.contacts).some(hit => hit.kind === 'board'));
 });
 
 test('rim contact can bounce in or out, and never awards a swish bonus', () => {
