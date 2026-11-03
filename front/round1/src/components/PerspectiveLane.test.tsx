@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { PerspectiveLane } from './PerspectiveLane';
-import { cmToPct } from '../lane';
+import { BALL_START_TOP_PCT, cmToPct, pctToCm } from '../lane';
 import type { BowlResult } from '../types';
 
 const lane = { diameter: 20, startX: 53, arrowY: 24.8 };
@@ -188,4 +188,8 @@ it('starts the ball at the centre and extends the guide twice as far while retai
   expect(container.querySelector('.aim-projection path')).toHaveAttribute(
     'd', `M${cmToPct(53, 92)} 92 L${cmToPct(53, arrowTop)} ${arrowTop}`
   );
+});
+
+it.each([0, 37, 53, 105])('maps a drag at the ball row back to %i cm', x => {
+  expect(pctToCm(cmToPct(x, BALL_START_TOP_PCT))).toBeCloseTo(x);
 });

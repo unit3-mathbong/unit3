@@ -1,5 +1,6 @@
+import type { PointerEvent } from 'react';
 import type { BowlResult, SplitProblem } from '../types';
-import { cmToPct, laneWidthPct } from '../lane';
+import { cmToPct, laneWidthPct, pctToCm } from '../lane';
 import aisle from '../../../shared/school-aisle.png';
 
 // The floor projection shares the aisle's vanishing point with the original lane.
@@ -10,10 +11,28 @@ function projectLane(x: number, y: number) {
   return { x: cmToPct(x, top), y: top, scale: laneWidthPct(top) / 105 };
 }
 
-export function PerspectiveLane({ pins, diameter, aim, result, elapsed, view = 'perspective' }: {
+export function PerspectiveLane({ pins, diameter, aim, result, elapsed, view = 'perspective', onAim }: {
   pins: NonNullable<SplitProblem['play_pins']>; diameter: number; startX: number; arrowY: number; aim: number;
-  result: BowlResult | null; elapsed: number; view?: 'perspective' | 'top';
+  result: BowlResult | null; elapsed: number; view?: 'perspective' | 'top'; onAim?: (x: number) => void;
 }) {
+  // Horizontal drag on the lane sets the ball's start X; vertical swipes still scroll the page.
+  const drag = (toCm: (event: PointerEvent<Element>) => number) => {
+    if (!onAim) return {};
+    const aimAt = (event: PointerEvent<Element>) => onAim(Math.min(105, Math.max(0, Math.round(toCm(event)))));
+    return {
+      className: 'is-draggable',
+      onPointerDown: (event: PointerEvent<Element>) => { event.currentTarget.setPointerCapture(event.pointerId); aimAt(event); },
+      onPointerMove: (event: PointerEvent<Element>) => { if (event.currentTarget.hasPointerCapture(event.pointerId)) aimAt(event); },
+    };
+  };
+  const topDrag = drag(event => {
+    const matrix = (event.currentTarget as SVGSVGElement).getScreenCTM();
+    return matrix ? (event.clientX - matrix.e) / matrix.a : aim;
+  });
+  const laneDrag = drag(event => {
+    const box = event.currentTarget.getBoundingClientRect();
+    return pctToCm((event.clientX - box.left) / box.width * 100);
+  });
   const frames = result?.frames;
   const index = frames ? Math.max(0, frames.findIndex(frame => frame.t >= elapsed)) : 0;
   const end = frames?.[elapsed >= (frames.at(-1)?.t ?? 0) ? frames.length - 1 : index];
@@ -24,7 +43,7 @@ export function PerspectiveLane({ pins, diameter, aim, result, elapsed, view = '
     return { ...body, x: previous.x + (body.x - previous.x) * mix, y: previous.y + (body.y - previous.y) * mix,
       tilt: previous.tilt + (body.tilt - previous.tilt) * mix };
   }) : [{ id: 0, x: aim, y: 0, tilt: 0, angle: 0 }, ...pins.map(pin => ({ ...pin, tilt: 0, angle: 0 }))];
-  if (view === 'top') return <svg className="top-lane" viewBox="-18 -20 145 190" role="img" aria-label="위에서 본 볼링 좌표평면, 10cm 격자">
+  if (view === 'top') return <svg {...topDrag} className={`top-lane ${topDrag.className ?? ''}`} viewBox="-18 -20 145 190" role="img" aria-label="위에서 본 볼링 좌표평면, 10cm 격자">
     <rect x="0" y="0" width="105" height="140" fill="#fff3d5" />
     {Array.from({length:11},(_,i)=>i*10).map(x=><g key={`x${x}`}><path className="lane-grid-line" d={`M${x} 0V140`} /><text x={x} y="150" textAnchor="middle">{x}</text></g>)}
     {Array.from({length:15},(_,i)=>i*10).map(y=><g key={`y${y}`}><path className="lane-grid-line" d={`M0 ${140-y}H105`} /><text x="-3" y={142-y} textAnchor="end">{y}</text></g>)}
@@ -40,7 +59,7 @@ export function PerspectiveLane({ pins, diameter, aim, result, elapsed, view = '
   const [from, to] = [start?.bodies[0], end?.bodies[0]];
   const drift = from && to && (to.x !== from.x || to.y !== from.y) ? [to.x-from.x,to.y-from.y] : [0,1];
   const near = projectLane(aim, 0), far = projectLane(aim, 140);
-  return <div className="perspective-lane" style={{ backgroundImage: `url(${aisle})` }} aria-label="학교 복도 볼링 좌표평면">
+  return <div {...laneDrag} className={`perspective-lane ${laneDrag.className ?? ''}`} style={{ backgroundImage: `url(${aisle})` }} aria-label="학교 복도 볼링 좌표평면">
     <svg className="floor-grid" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="바닥 X Y 좌표축과 10cm 격자">
       {Array.from({length:11},(_,i)=>i*10).map(x=>{const a=projectLane(x,0),b=projectLane(x,140);return <g key={`x${x}`}><path d={`M${a.x} ${a.y}L${b.x} ${b.y}`} /><text x={a.x} y={a.y+3}>{x}</text></g>;})}
       {Array.from({length:15},(_,i)=>i*10).map(y=>{const a=projectLane(0,y),b=projectLane(105,y);return <g key={`y${y}`}><path d={`M${a.x} ${a.y}L${b.x} ${b.y}`} />{y%20===0&&<text x={a.x-2} y={a.y}>{y}</text>}</g>;})}

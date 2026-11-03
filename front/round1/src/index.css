@@ -78,3 +78,4 @@ img.pixel {
 
 .ball-skin{position:absolute;inset:0;-webkit-mask:url(/sprites/ball.png) 0 0/100% 100%;mask:url(/sprites/ball.png) 0 0/100% 100%}
 .ball-skin img{position:absolute;inset:0;filter:none}
+.is-draggable{touch-action:pan-y;cursor:ew-resize;user-select:none;-webkit-user-select:none}.is-draggable *{pointer-events:none}

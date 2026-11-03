@@ -10,7 +10,7 @@ export default function ShotControls({ p, q, setP, setQ, a, valid, phase, shoot 
       <label>좌우 위치 p <output>{p}</output><input aria-label="좌우 위치 슬라이더" type="range" min="1" max="12" step="0.1" value={p || 1} onChange={e=>setP(e.target.value)} disabled={disabled} /></label>
       <label>최고 높이 q <output>{q}</output><input aria-label="최고 높이 슬라이더" type="range" min="2.5" max="9" step="0.1" value={q || 2.5} onChange={e=>setQ(e.target.value)} disabled={disabled} /></label>
     </div>
-    <p className="coordinate-help">p는 좌우 위치, q는 최고 높이예요. 값을 조절하면 예상 궤적이 바로 바뀝니다.</p>
+    <p className="coordinate-help">p는 좌우 위치, q는 최고 높이예요. 코트를 드래그하거나 값을 조절하면 예상 궤적이 바로 바뀝니다.</p>
     <button className="shoot primary" disabled={disabled || !valid}>슛 던지기 ↗<small>{phase === 'flying' ? 'IN THE AIR...' : 'SPACE TO SHOOT'}</small></button>
     <p className="vertex-hint" role="status">{valid ? `꼭짓점 (${p}, ${q}) · p로 좌우, q로 높이를 조절하세요.` : 'p는 1~12, q는 2.5~9. 궤적이 너무 가파르거나 평평하면 p를 조절하세요.'}</p>
   </form>;
