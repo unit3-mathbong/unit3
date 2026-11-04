@@ -6,6 +6,10 @@ import { playScoreJuice, revealSteps } from './scoreJuice';
 // environment object is available in the browser.
 const API_URL = '/round2';
 const MAX_ANSWER_DIGITS = 3;
+// 쉘의 단풍이 버디에게 보내는 신호. 기록과 무관하고, 쉘이 없으면 아무 일도 안 한다.
+const buddy = (mood, why) => {
+  if (window.parent !== window) window.parent.postMessage({ type: 'buddy', round: 2, mood, why }, location.origin);
+};
 const isMobilePlay = () => window.matchMedia('(max-width: 600px), (pointer: coarse) and (max-width: 950px) and (orientation: landscape)').matches;
 function randomProblems() {
   const tiers = [
@@ -250,8 +254,11 @@ function App({ screen: controlledScreen, onScreenChange }) {
     submittedAnswers.current[round] = Number(answer);
     const correct = Number(answer) === problem.answer;
     setFlight({ distance: Number(answer), id: round });
+    buddy('watch');
     flightTimer.current = setTimeout(() => {
       setSuccess(correct);
+      if (correct) buddy(round === problems.length - 1 ? 'perfect' : 'cheer');
+      else buddy('fail', Number(answer) < problem.answer ? 'short' : 'long');
       if (correct) setScore((value) => value + 10);
       if (gainRef.current) {
         gainRef.current.textContent = correct ? '+10' : '+0';
@@ -266,6 +273,9 @@ function App({ screen: controlledScreen, onScreenChange }) {
   useEffect(() => { if (screen === 'ranking') loadRankings(); }, [screen]);
   /* 게임 화면에 들어올 때마다 새 판을 시작한다. 사이드바로 바로 들어와도 마찬가지. */
   useEffect(() => { clearTimeout(flightTimer.current); setFlight(null); throwLock.current = false; if (screen !== 'game') return; setReady(false); setLoadError(false); submittedAnswers.current=[]; fetch(`${API_URL}/api/games`,{method:'POST'}).then(r=>{if(!r.ok)throw new Error();return r.json();}).then(data=>{verifiedGame.current=data.id;setProblems(data.problems.map(({a,b},i)=>({a,b,answer:Math.hypot(a,b),squareA:a*a,squareB:b*b,level:['WARM-UP','CHALLENGE','ALL-STAR'][i],hint:`${a}² + ${b}²를 계산해 보세요.`})));setReady(true);}).catch(()=>setLoadError(true)); savedRecord.current = null; gameStartedAtRef.current = Date.now(); setRound(0); setScore(0); setAnswer(''); setSuccess(null); setShowHint(false); setSaved(false); setSaveMessage(''); setCompletionTime(0); }, [screen]);
+  useEffect(() => {
+    if (screen === 'game' && ready && success === null && flight === null) buddy(round === problems.length - 1 ? 'last' : 'aim');
+  }, [screen, ready, round, success, flight, problems.length]);
   /* 새 문제가 나오면 입력창으로, 채점이 끝나면 풀이로 포커스를 옮긴다. */
   useEffect(() => {
     if (screen !== 'game' || success !== null) return;

@@ -11,6 +11,20 @@ import { playScoreJuice } from './scoreJuice';
 // 점수판은 0150처럼 네 자리로 채워 쓴다. 굴러가는 동안에도 자릿수가 변하지 않도록
 // 같은 표기를 scoreJuice에 넘긴다.
 const pad4 = value => String(value).padStart(4, '0');
+// 쉘의 단풍이 버디에게 보내는 신호. 기록과 무관하고, 쉘이 없으면 아무 일도 안 한다.
+const buddy = (mood, why) => {
+  if (window.parent !== window) window.parent.postMessage({ type: 'buddy', round: 3, mood, why }, location.origin);
+};
+
+// 수비수와 천장은 솔버에서 둘 다 kind:'wall'이다. physics.js는 서버와 공유하므로
+// 건드리지 않고, 접촉 높이로만 가른다. 천장 장애물의 아랫면은 7 이상이다.
+function failCause(outcome, level) {
+  const wall = outcome.contacts?.find(hit => hit.kind === 'wall');
+  if (wall) return wall.y < 6 ? 'defender' : 'ceiling';
+  if (outcome.rimHit || outcome.bank) return 'rim';
+  return outcome.end < level.x ? 'short' : 'long';
+}
+
 
 const fresh = () => ({ round: 0, attempts: 0, points: 0, goals: 0, phase: 'aim', history: [], shots: [[], [], []], results: [], ball: null, contacts: [], message: '꼭짓점을 옮겨 수비수 너머로! p는 좌우 위치, q는 최고 높이예요.', id: crypto.randomUUID() });
 const grade = (goals, points) => goals < 3 ? 'RETRY' : points >= 900 ? 'S' : points >= 600 ? 'A' : 'B';
@@ -88,6 +102,7 @@ export default function App() {
     const shot = { a: +a, b: +b, ...outcome };
     const shots = game.shots.map((items, i) => i === game.round ? [...items, { a: +a, b: +b, start_time: startTime }] : items);
     setGame(g => ({ ...g, phase: 'flying', attempts: attempt, shots, contacts: impactPoints(outcome.contacts), message: '공이 날아갑니다. 포물선을 따라가 보세요!' }));
+    buddy('watch');
     const frames = outcome.frames;
     const windup = releaseTime * 1000;
     const duration = frames.at(-1).t * 1000 + windup;
@@ -101,6 +116,8 @@ export default function App() {
       // 수비수나 장애물에 맞고 들어간 공도 득점이지만, 조준한 대로 들어간 건 아니라 절반이다.
       const bonus = !outcome.success ? 0 : outcome.deflected ? base / 2 : base + (outcome.perfect ? 50 : 0);
       setGame(g => ({ ...g, phase: done ? 'round-end' : 'aim', points: g.points + bonus, goals: g.goals + Number(outcome.success), ball: done ? ball : null, history: outcome.success ? g.history : [...g.history, shot], results: done ? [...g.results, outcome.success] : g.results, message: outcome.success ? outcome.deflected ? `맞고 들어갔어요! +${bonus}점. 조준대로 들어가면 ${base}점이에요.` : `${outcome.perfect ? '퍼펙트 스위시!' : outcome.bank ? '뱅크 슛 성공!' : '슛 성공!'} +${bonus}점. 멋진 포물선이에요.` : `${outcome.reason} ${done ? '이번 라운드가 끝났어요.' : `남은 기회 ${3 - attempt}번.`}` }));
+      if (outcome.success) buddy(outcome.perfect ? 'perfect' : 'cheer');
+      else buddy('fail', failCause(outcome, level));
       // 실패는 기회가 남아 있어 득점 이벤트가 아니다. 들어간 순간에만 점수판을 굴린다.
       if (bonus) {
         if (gain.current) gain.current.textContent = `+${bonus}`;
@@ -113,6 +130,7 @@ export default function App() {
     animation.current = requestAnimationFrame(frame);
   }, [a, b, game, level, valid, panel]);
 
+  useEffect(() => { if (game.phase === 'aim' && courtReady) buddy(game.attempts === 2 ? 'last' : 'aim'); }, [game.phase, game.attempts, game.round, courtReady]);
   useEffect(() => {
     const key = event => { if (game.phase === 'aim' && !panel && valid && event.code === 'Space' && !event.repeat && !['INPUT', 'BUTTON', 'TEXTAREA', 'SELECT', 'A'].includes(event.target.tagName)) { event.preventDefault(); shoot(); } };
     window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);

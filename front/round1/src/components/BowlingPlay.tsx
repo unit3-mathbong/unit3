@@ -5,6 +5,11 @@ import { ResultScreen } from "./ResultScreen";
 import { PerspectiveLane } from "./PerspectiveLane";
 import { playScoreJuice } from "../scoreJuice";
 
+// 쉘의 단풍이 버디에게 보내는 신호. 기록과 무관하고, 쉘이 없으면 아무 일도 안 한다.
+const buddy = (mood: string, why?: string) => {
+  if (window.parent !== window) window.parent.postMessage({ type: 'buddy', round: 1, mood, why }, location.origin);
+};
+
 export function BowlingPlay({ problem, gameId, number, onRestart }: { problem: SplitProblem; gameId: string; number: number; onRestart: () => void }) {
   const [aim, setAim] = useState(problem.start_x ?? 53);
   const [view, setView] = useState<'perspective' | 'top'>('perspective');
@@ -23,6 +28,7 @@ export function BowlingPlay({ problem, gameId, number, onRestart }: { problem: S
   const gain = useRef<HTMLSpanElement>(null);
   const juice = useRef<gsap.core.Timeline | null>(null);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); cancelAnimationFrame(animation.current); juice.current?.kill(); }, []);
+  useEffect(() => { if (phase === 'aim') buddy(turn === 3 ? 'last' : 'aim'); }, [phase, turn]);
   const allPins = problem.play_pins ?? [];
   const playDiameter = problem.play_ball_diameter ?? problem.ball_diameter * .66;
   const visualDiameter = playDiameter;
@@ -42,6 +48,7 @@ export function BowlingPlay({ problem, gameId, number, onRestart }: { problem: S
     pending.current ??= { aim, turn };
     setError('');
     setPhase('rolling');
+    buddy('watch');
     try {
       const response = await submitBowl(gameId, pending.current.aim, pending.current.turn);
       setResult(response);
@@ -60,6 +67,10 @@ export function BowlingPlay({ problem, gameId, number, onRestart }: { problem: S
         const earned = response.score ?? score + response.points;
         setScore(earned);
         setPhase('result');
+        if (response.gutter) buddy('fail', 'gutter');
+        else if (response.fallen.length === 0) buddy('fail', 'through');
+        else if (response.fallen.length === rack.length) buddy(fullRack ? 'perfect' : 'cheer');
+        else buddy('cheer', 'partial');
         juice.current?.kill();
         juice.current = playScoreJuice({ board: board.current, score: scoreText.current, gain: gain.current, from: score, to: earned });
         pending.current = null;

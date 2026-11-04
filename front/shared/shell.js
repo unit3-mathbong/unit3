@@ -1,5 +1,6 @@
 
 import { explain } from './guide.js?v=danpoong-2';
+import * as buddy from './buddy.js?v=danpoong-2';
 
 const names = ['볼링', '야구', '농구'];
 const game = document.querySelector('#game');
@@ -42,6 +43,7 @@ async function api(path, body) {
   return data;
 }
 async function show() {
+  buddy.hide();
   const session = await api(`/sessions/${sessionId}`);
   finishedRounds = new Set(session.results.map(result => result.round_no));
   selection.hidden = true;
@@ -100,6 +102,7 @@ selection.querySelectorAll('button').forEach(button => {
       game.hidden = false;
       document.querySelector('#progress').textContent = `${names[round - 1]} · ${finishedRounds.size} / 3 완료`;
       game.src = `/round${round}/`;
+      buddy.show(round);
       window.scrollTo({top:0,behavior:'instant'});
       game.focus({preventScroll:true});
     } catch (error) { status.textContent = error.message; }
@@ -121,7 +124,13 @@ start.onclick = async () => {
   finally { start.disabled = false; }
 };
 window.addEventListener('message', event => {
-  if (event.origin !== location.origin || event.source !== game.contentWindow || event.data?.type !== 'round-complete' || event.data.round !== round) return;
+  if (event.origin !== location.origin || event.source !== game.contentWindow) return;
+  // 버디 신호는 기록과 무관하다. 라운드 진행 가드 앞에서 갈라 보낸다.
+  if (event.data?.type === 'buddy') {
+    if (event.data.round === round) buddy.signal(event.data.mood, event.data.why);
+    return;
+  }
+  if (event.data?.type !== 'round-complete' || event.data.round !== round) return;
   const sameRecord = recordId === event.data.recordId;
   recordId = event.data.recordId;
   recordProof = typeof event.data.proof === 'string' ? event.data.proof : sameRecord ? recordProof : null;
@@ -144,6 +153,7 @@ next.onclick = async () => {
   finally { next.disabled = false; }
 };
 function goHome() {
+  buddy.hide();
   completed = false;
   selection.hidden = true;
   finishedRounds = new Set();
