@@ -57,6 +57,8 @@ export default function App() {
   }, [game.id, courtRetry]);
   const [p, setP] = useState('1.5'), [q, setQ] = useState('2.8');
   const { a, b } = fromVertex(+p, +q);
+  // 첫 진입에는 규칙 설명 화면을 먼저 보여준다. 버튼을 누르면 코트로 들어간다.
+  const [started, setStarted] = useState(false);
   const [panel, setPanel] = useState(null);
   const panelRef = useRef(null);
   const [grid, setGrid] = useState(true), [nickname, setNickname] = useState('도전자');
@@ -70,8 +72,9 @@ export default function App() {
   const inputError = aimError(p, q);
   const valid = courtReady && !inputError;
   useEffect(() => {
-    if (panel) panelRef.current.showModal();
-    else panelRef.current.close();
+    // 설명 화면에서는 다이얼로그가 아직 없다. ref가 비어 있어도 안전하게 넘어간다.
+    if (panel) panelRef.current?.showModal();
+    else panelRef.current?.close();
   }, [panel]);
   useEffect(() => () => { cancelAnimationFrame(animation.current); juice.current?.kill(); }, []);
 
@@ -140,6 +143,8 @@ export default function App() {
     } catch (error) { setSaveError(error.message); }
     finally { setSaving(false); saveLock.current = false; }
   }
+
+  if (!started) return <main className="guide-screen basketball-guide"><div className="guide-stage"><h1>체육관 농구</h1><section className="game-guide"><h2>* 체육관 농구 규칙 *</h2><p><b>① p · q 입력</b><br />p는 좌우 위치, q는 최고 높이예요.</p><p><b>② 수비수 위 · 천장 아래로 조준</b><br />코트를 터치해도 꼭짓점이 옮겨져요.</p><p><b>③ 슛! 구간마다 기회 3번</b><br />빨리 넣을수록 점수가 높아요.</p></section><button className="primary" onClick={() => setStarted(true)}>이해했어요 · 농구 시작 →</button></div></main>;
 
   return <div className="gym-shell">
     <header className="game-toolbar"><div><span className="eyebrow">BASKETBALL CHALLENGE</span><h1>포물선 코트</h1></div><nav aria-label="게임 메뉴"><button onClick={() => setPanel('help')}>조작 방법 ?</button></nav></header>

@@ -197,7 +197,7 @@ function RankingBoard({ rankings, loading }) {
 /* screen/onScreenChange를 받으면 바깥(사이드바)에서도 화면을 옮길 수 있고, 없으면 혼자서도 동작한다. */
 function App({ screen: controlledScreen, onScreenChange }) {
   const [problems, setProblems] = useState(randomProblems);
-  const [localScreen, setLocalScreen] = useState('game'); const screen = controlledScreen ?? localScreen;
+  const [localScreen, setLocalScreen] = useState('rules'); const screen = controlledScreen ?? localScreen;
   const [round, setRound] = useState(0); const [answer, setAnswer] = useState(''); const [success, setSuccess] = useState(null); const [score, setScore] = useState(0); const [showHint, setShowHint] = useState(false);
   const [nickname, setNickname] = useState(''); const [rankings, setRankings] = useState(demoRankings); const [rankingLoading, setRankingLoading] = useState(false); const [saved, setSaved] = useState(false); const [saveMessage, setSaveMessage] = useState(''); const [completionTime, setCompletionTime] = useState(0);
   const answerRef = useRef(null); const feedbackRef = useRef(null); const gameStartedAtRef = useRef(null);
@@ -280,6 +280,8 @@ function App({ screen: controlledScreen, onScreenChange }) {
   const saveRanking = async () => { const cleanName = nickname.trim(); if (!cleanName) { setSaveMessage('이름 또는 별명을 적어 주세요!'); return; } setSaveMessage('저장 중...'); try { const response = await fetch(`${API_URL}/api/games/finish`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nickname: cleanName, game_id: verifiedGame.current, answers: submittedAnswers.current }) }); if (!response.ok) throw new Error(); const record = await response.json(); savedRecord.current = record.id; window.parent.postMessage({ type: 'round-complete', round: 2, recordId: record.id, proof: verifiedGame.current }, window.location.origin); setSaved(true); setSaveMessage('명예의 전당에 기록했어요!'); await loadRankings(); } catch { setSaveMessage('저장에 실패했어요. 기록하기를 다시 눌러 주세요.'); } };
 
   if (screen === 'game' && !ready) return <main className="page"><p>{loadError?'문제를 불러오지 못했어요.':'문제를 준비하고 있어요...'}</p>{loadError&&<button onClick={()=>location.reload()}>다시 불러오기</button>}</main>;
+
+  if (screen === 'rules') return <main className="page guide-screen baseball-guide"><div className="guide-stage"><h1>운동장 야구</h1><section className="game-guide"><h2>* 운동장 야구 규칙 *</h2><p><b>① 가로·세로 거리 확인</b><br />지도에서 내야수 → 1루수 거리를 봐요.</p><p><b>② 대각선 거리 계산</b><br />가로² + 세로² = 대각선²</p><p><b>③ 거리를 적고 송구!</b><br />맞히면 주자가 OUT.</p><p>문제 3개 · 1개당 10점 = 총 30점이에요.</p></section><button className="pixel-button primary" onClick={() => go('game')}>이해했어요 · 야구 시작 <span>→</span></button></div></main>;
 
   if (screen === 'intro') return <main className="page intro-page"><section className="hero-card"><div className="hero-badge"><BallIcon /> SPORTS MATH <BallIcon /></div><p className="hero-kicker">SM BASEBALL FIELD TRIP</p><h1><span>야구 편</span>대각선 송구 작전</h1><p className="hero-description">야구장 속 가장 빠른 길을 찾으며<br />피타고라스의 정리를 배워보자!</p><div className="hero-scene"><div className="hero-field" aria-hidden="true" /><div className="hero-bat" aria-hidden="true" /><div className="hero-baseball" aria-hidden="true" /></div><button className="pixel-button primary" onClick={() => go('lesson')}>작전 회의 시작하기 <span>→</span></button><p className="hero-footnote">초등 고학년부터 중학생까지 · 약 5분</p></section></main>;
 
