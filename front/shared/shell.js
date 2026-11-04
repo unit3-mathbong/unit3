@@ -135,7 +135,7 @@ window.addEventListener('message', event => {
   recordId = event.data.recordId;
   recordProof = typeof event.data.proof === 'string' ? event.data.proof : sameRecord ? recordProof : null;
   next.textContent = '다음';
-  next.hidden = false;
+  // 각 게임이 자기 결과 화면에 '다음' 버튼을 갖고 있다. 헤더 버튼은 이동이 실패했을 때만 보여준다.
   if (event.data.advance === true && !next.disabled) next.click();
 });
 next.onclick = async () => {
@@ -145,6 +145,7 @@ next.onclick = async () => {
     await show();
   } catch (error) {
     status.textContent = `${error.message} 상단의 이동 버튼을 눌러 재시도할 수 있습니다.`;
+    next.hidden = false;
     game.contentWindow?.postMessage({type:'round-transition-error', message:status.textContent}, location.origin);
     status.setAttribute('role','alert');
     status.scrollIntoView({block:'center'});

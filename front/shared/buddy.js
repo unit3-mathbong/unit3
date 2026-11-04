@@ -3,7 +3,7 @@
 import { LINES } from './buddy-lines.js?v=danpoong-2';
 import {
   BUBBLE_MS, IDLE_YAWN_MS, MAX_FLIGHT_MS, MAX_OFFSCREEN_MS, WALK_MS,
-  nextTarget, patrolOffscreen, patrolStep, pickLine, pickPool, poseFor, tossStep,
+  nextTarget, patrolOffscreen, patrolStep, pickLine, pickPool, poseFor, tossStep, walkDuration,
 } from './buddy-brain.js?v=danpoong-2';
 
 // 그림이 늘어나면 이 표와 아래 POSE_SPRITE만 고치면 된다. box는 PNG에서 투명 여백을 뺀
@@ -20,13 +20,18 @@ const POSE_SPRITE = {
   walk: 'side', watch: 'side', held: 'side', thrown: 'side', dizzy: 'side', fail: 'side', yawn: 'side',
   stand: 'sport', cheer: 'sport', spin: 'sport', last: 'sport', pet: 'sport',
 };
-const EDGE = 0.08;        // 화면 안에서 양끝을 비워 두는 비율
-const MAX_TOSS_SPEED = 2800;
-const CEILING = 240;      // 던져도 이 높이 이상은 안 올라간다 — 시야 규칙
+const EDGE = 0.08;         // 화면 안에서 양끝을 비워 두는 비율
+const MAX_TOSS_SPEED = 3400;
+const BASE_VIEWPORT = 768; // 물리 상수의 기준 높이
+const SAMPLE_MS = 90;      // 놓기 직전 이 구간의 이동으로 던진 속도를 잡는다
+const SHADOW_FADE = 260;   // 이 높이쯤 뜨면 그림자가 거의 사라진다
+const HIT_MIN = 44;        // 집을 수 있는 최소 폭. 정면 복장은 56px 높이에서 28px밖에 안 된다
+const PHYSICS_DT = 1 / 120; // 고정 적분 간격
+const MAX_CATCH_UP = 0.25;  // 탭 복귀 때 따라잡을 최대 시간
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
-let root, stage, faceEl, catEl, imgEl, bubbleEl, shownText, restText, puffEl;
+let root, stage, faceEl, catEl, imgEl, bubbleEl, shownText, restText, puffEl, shadowEl;
 let enabled = true;
 let visible = false;
 let round = 1, mood = 'aim', why = null;
@@ -36,15 +41,25 @@ let currentPose = '', currentSprite = '';
 let lastLine = '', lastSpokenAt = -Infinity, idleSince = 0;
 let override = null, drag = null, toss = null;
 let offscreenSince = 0;
-let logicTimer = 0, watchTimer = 0, raf = 0, bubbleTimer = 0, typeTimer = 0;
+let logicTimer = 0, watchTimer = 0, raf = 0, bubbleTimer = 0, typeTimer = 0, bumpTimer = 0;
+let buzzed = false;
 
 try { enabled = localStorage.getItem('sm-buddy') !== 'off'; } catch { /* 저장소가 막혀도 버디는 켠다 */ }
 
 const bandWidth = () => root?.clientWidth || window.innerWidth;
 const catHeight = () => parseFloat(getComputedStyle(root).getPropertyValue('--cat-h')) || 72;
+// 모바일 주소창이 가리는 만큼을 빼야 거기로 날아가 사라지지 않는다.
+const viewportHeight = () => window.visualViewport?.height || window.innerHeight;
+// 길이 단위 물리 상수를 기기 크기에 맞춘다. 없으면 작은 폰에서 포물선만 쪼그라든다.
+const physicsScale = () => viewportHeight() / BASE_VIEWPORT;
 const bounds = () => {
-  const half = catEl.offsetWidth / 2 || 20;
-  return { left: half, right: Math.max(half, bandWidth() - half), top: CEILING };
+  const half = (catEl.offsetWidth || 40) / 2;
+  return {
+    left: half,
+    right: Math.max(half, bandWidth() - half),
+    top: Math.max(120, viewportHeight() - (catEl.offsetHeight || 72) - 8),
+    scale: physicsScale(),
+  };
 };
 
 function build() {
@@ -54,7 +69,7 @@ function build() {
   root.hidden = true;
   root.setAttribute('aria-hidden', 'true');
   root.dataset.pose = 'stand';
-  root.innerHTML = '<div class="buddy-stage"><div class="buddy-face"><div class="buddy-cat"><img alt=""><i class="buddy-puff"></i></div></div>'
+  root.innerHTML = '<i class="buddy-shadow"></i><div class="buddy-stage"><div class="buddy-face"><div class="buddy-cat"><img alt=""><i class="buddy-puff"></i></div></div>'
     + '<p class="buddy-bubble"><span class="buddy-said"></span><span class="buddy-rest"></span></p></div>'
     + '<button class="buddy-off" type="button" title="단풍이 숨기기">✕</button>';
   stage = root.querySelector('.buddy-stage');
@@ -62,6 +77,7 @@ function build() {
   catEl = root.querySelector('.buddy-cat');
   imgEl = root.querySelector('.buddy-cat img');
   puffEl = root.querySelector('.buddy-puff');
+  shadowEl = root.querySelector('.buddy-shadow');
   bubbleEl = root.querySelector('.buddy-bubble');
   shownText = root.querySelector('.buddy-said');
   restText = root.querySelector('.buddy-rest');
@@ -93,8 +109,14 @@ function syncViewport() {
 
 function place(x, y) {
   bx = x; by = y;
-  stage.style.setProperty('--bx', String(Math.round(x)));
-  stage.style.setProperty('--by', String(Math.round(y)));
+  // 소수 한 자리. 정수로 반올림하면 포물선 꼭대기의 느린 구간이 덜덜거린다.
+  stage.style.setProperty('--bx', x.toFixed(1));
+  stage.style.setProperty('--by', y.toFixed(1));
+  // 높이에 따라 그림자가 작아지고 옅어진다. 얼마나 떴는지 읽히는 유일한 단서다.
+  const lift = Math.min(1, Math.max(0, y) / SHADOW_FADE);
+  shadowEl.style.setProperty('--shadow-x', x.toFixed(1));
+  shadowEl.style.setProperty('--shadow-scale', (1 - lift * 0.55).toFixed(3));
+  shadowEl.style.setProperty('--shadow-alpha', (0.3 * (1 - lift * 0.8)).toFixed(3));
 }
 
 function applySprite(pose) {
@@ -105,9 +127,14 @@ function applySprite(pose) {
   const [sourceWidth] = sprite.size;
   const [boxX, boxY, boxW, boxH] = sprite.box;
   const scale = catHeight() / boxH;
-  catEl.style.setProperty('--cat-w', `${Math.round(boxW * scale)}px`);
+  // 정면 복장은 가로세로비가 0.5라 모바일에서 폭이 28px까지 내려간다. 손가락으로 못 잡는다.
+  // 투명한 여백을 양옆에 둬서 집히는 영역만 넓히고, 그만큼 그림을 가운데로 민다.
+  const visible = Math.round(boxW * scale);
+  const boxWidth = Math.max(HIT_MIN, visible);
+  const pad = Math.round((boxWidth - visible) / 2);
+  catEl.style.setProperty('--cat-w', `${boxWidth}px`);
   imgEl.style.setProperty('--img-w', `${Math.round(sourceWidth * scale)}px`);
-  imgEl.style.setProperty('--img-x', `${-Math.round(boxX * scale)}px`);
+  imgEl.style.setProperty('--img-x', `${pad - Math.round(boxX * scale)}px`);
   imgEl.style.setProperty('--img-y', `${-Math.round(boxY * scale)}px`);
   // 파일명에 공백과 한글이 있어서 그대로 두면 요청이 깨진다.
   imgEl.src = encodeURI(sprite.src);
@@ -172,6 +199,10 @@ function hold(pose, ms) { override = { pose, until: performance.now() + ms }; }
 function walkTo(fraction) {
   const width = bandWidth();
   const target = clamp(fraction, -0.3, 1.3) * width;
+  // 거리에 맞춘 지속시간 = 일정한 걸음 속도. 상한은 WALK_MS라 패트롤 타이밍은 그대로다.
+  const ms = walkDuration(target - bx);
+  root.style.setProperty('--walk-dur', `${ms}ms`);
+  catEl.style.setProperty('--step-dur', `${Math.max(240, Math.round(ms / 2.2))}ms`);
   setFace(target > bx ? 1 : -1);
   place(target, 0);
 }
@@ -243,11 +274,13 @@ function grab(event) {
 function move(event) {
   if (!drag || event.pointerId !== drag.id) return;
   const rect = root.getBoundingClientRect();
-  const x = event.clientX - rect.left - drag.offsetX;
-  const y = Math.max(0, rect.bottom - event.clientY - drag.offsetY);
+  const edge = bounds();
+  // 드래그 중에도 경계 안으로 묶는다. 안 묶으면 놓는 순간 startToss가 끌어당겨 튄다.
+  const x = clamp(event.clientX - rect.left - drag.offsetX, edge.left, edge.right);
+  const y = clamp(rect.bottom - event.clientY - drag.offsetY, 0, edge.top);
   drag.moved = Math.max(drag.moved, Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY));
   drag.samples.push({ t: performance.now(), x, y });
-  if (drag.samples.length > 8) drag.samples.shift();
+  if (drag.samples.length > 24) drag.samples.shift();
   setFace(x > bx ? 1 : -1);
   place(x, y);
 }
@@ -264,38 +297,69 @@ function release(event) {
     return;
   }
   const last = samples[samples.length - 1];
-  const reference = samples.find(sample => last.t - sample.t <= 140) ?? samples[0];
+  const reference = samples.find(sample => last.t - sample.t <= SAMPLE_MS) ?? samples[0];
   const seconds = Math.max(0.016, (last.t - reference.t) / 1000);
   startToss((last.x - reference.x) / seconds, (last.y - reference.y) / seconds);
 }
 
 function startToss(vx, vy) {
   const edge = bounds();
+  const cap = MAX_TOSS_SPEED * edge.scale;
   toss = {
     x: clamp(bx, edge.left, edge.right), y: clamp(by, 0, edge.top),
-    vx: clamp(vx, -MAX_TOSS_SPEED, MAX_TOSS_SPEED),
-    vy: clamp(vy, -MAX_TOSS_SPEED, MAX_TOSS_SPEED),
-    resting: false,
+    vx: clamp(vx, -cap, cap), vy: clamp(vy, -cap, cap),
+    resting: false, hurry: false,
   };
+  buzzed = false;
+  spinFrom(toss.vx, toss.vy);
   setPose('thrown');
   say('thrown');
   if (reduceMotion()) { toss = null; place(clamp(bx, edge.left, edge.right), 0); land(); return; }
   const launched = performance.now();
   let previous = launched;
+  // 프레임마다 dt를 잘라 쓰면 프레임이 떨어질 때 물리가 통째로 슬로모션이 된다.
+  // 실제로 흐른 시간을 모아 고정 간격으로 여러 번 적분해야 초당 진행이 일정하다.
+  let carry = 0;
   const step = now => {
     if (!toss) return;
-    // 공중에 오래 떠 있으면 게임을 가린다. 상한을 넘기면 그 자리에서 내려놓는다.
-    if (now - launched > MAX_FLIGHT_MS) { toss = null; place(bx, 0); land(); return; }
-    const seconds = Math.min(0.05, (now - previous) / 1000);
+    // 너무 오래 떠 있으면 게임을 가린다. 좌표를 옮기면 끊겨 보이므로,
+    // 대신 무겁고 안 튀게 만들어 스스로 빠르게 떨어지게 한다.
+    if (!toss.hurry && now - launched > MAX_FLIGHT_MS) toss = { ...toss, hurry: true };
+    // 탭이 돌아올 때 몇 초치를 한꺼번에 따라잡지 않도록 상한을 둔다.
+    carry = Math.min(MAX_CATCH_UP, carry + (now - previous) / 1000);
     previous = now;
-    const before = toss.bounced;
-    toss = tossStep(toss, seconds, bounds());
+    const edge = bounds();
+    let impact = null;
+    while (carry >= PHYSICS_DT && !toss.resting) {
+      toss = tossStep(toss, PHYSICS_DT, edge);
+      impact = toss.impact ?? impact;
+      carry -= PHYSICS_DT;
+    }
     place(toss.x, toss.y);
-    if (toss.bounced && !before) puff();
+    if (impact) bump(impact);
     if (toss.resting) { toss = null; land(); return; }
     raf = requestAnimationFrame(step);
   };
   raf = requestAnimationFrame(step);
+}
+
+// 회전은 던진 세기를 따라간다. 살살 던진 것과 세게 던진 것이 같은 속도로 돌면 가짜 같다.
+function spinFrom(vx, vy) {
+  const speed = Math.hypot(vx, vy);
+  catEl.style.setProperty('--spin-dur', `${clamp(460 / Math.max(140, speed), 0.24, 1.1).toFixed(2)}s`);
+  root.dataset.spin = vx < 0 ? 'ccw' : 'cw';
+}
+
+// 부딪힌 축에 맞는 스쿼시 + 먼지. 바닥 첫 충돌에만 짧게 진동(지원하는 기기에서).
+function bump(kind) {
+  puff();
+  root.dataset.impact = kind;
+  clearTimeout(bumpTimer);
+  bumpTimer = setTimeout(() => { delete root.dataset.impact; }, 180);
+  if (kind === 'floor' && !buzzed) {
+    buzzed = true;
+    try { navigator.vibrate?.(12); } catch { /* 지원 안 하는 브라우저는 그냥 넘어간다 */ }
+  }
 }
 
 function land() {
@@ -310,6 +374,8 @@ function stopToss() {
   cancelAnimationFrame(raf);
   raf = 0;
   toss = null;
+  clearTimeout(bumpTimer);
+  if (root) delete root.dataset.impact;
 }
 
 export function show(nextRound) {

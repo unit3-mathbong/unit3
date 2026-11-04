@@ -2,8 +2,8 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import {
-  IDLE_YAWN_MS, MAX_OFFSCREEN_MS, OFFSCREEN_LIMIT_MS, PATROL, SPEAK_COOLDOWN, TOSS, WALK_MS,
-  nextTarget, patrolOffscreen, patrolStep, pickLine, pickPool, poseFor, tossStep,
+  IDLE_YAWN_MS, MAX_OFFSCREEN_MS, OFFSCREEN_LIMIT_MS, PATROL, SPEAK_COOLDOWN, TOSS, WALK_MIN_MS, WALK_MS,
+  nextTarget, patrolOffscreen, patrolStep, pickLine, pickPool, poseFor, tossStep, walkDuration,
 } from './buddy-brain.js';
 import { LINES } from './buddy-lines.js';
 
@@ -98,30 +98,103 @@ test('새 목표는 최소 20% 떨어지고 범위 안이다', () => {
   }
 });
 
-test('던진 단풍이는 유한 시간에 바닥에서 멈추고 경계를 못 벗어난다', () => {
-  const bounds = { left: 40, right: 760, top: 260 };
-  let body = { x: 400, y: 40, vx: 1900, vy: 1500, resting: false };
+const COURT = { left: 40, right: 760, top: 620, scale: 1 };
+const fall = (body, bounds = COURT, limit = 60 * 10) => {
   let steps = 0;
-  while (!body.resting && steps < 60 * 3) {
-    body = tossStep(body, 1 / 60, bounds);
-    assert.ok(body.x >= bounds.left - 1e-6 && body.x <= bounds.right + 1e-6, `x=${body.x} 경계 밖`);
-    assert.ok(body.y >= 0 && body.y <= bounds.top + 1e-6, `y=${body.y} 경계 밖`);
+  let current = body;
+  while (!current.resting && steps < limit) {
+    current = tossStep(current, 1 / 60, bounds);
     steps++;
   }
-  assert.ok(body.resting, `3초 안에 멈추지 않는다 (${steps}프레임)`);
+  return { body: current, steps };
+};
+
+test('던진 단풍이는 유한 시간에 바닥에서 멈추고 경계를 못 벗어난다', () => {
+  let body = { x: 400, y: 40, vx: 1900, vy: 1500, resting: false };
+  let steps = 0;
+  while (!body.resting && steps < 60 * 10) {
+    body = tossStep(body, 1 / 60, COURT);
+    assert.ok(body.x >= COURT.left - 1e-6 && body.x <= COURT.right + 1e-6, `x=${body.x} 경계 밖`);
+    assert.ok(body.y >= 0 && body.y <= COURT.top + 1e-6, `y=${body.y} 경계 밖`);
+    steps++;
+  }
+  assert.ok(body.resting, `10초 안에 멈추지 않는다 (${steps}프레임)`);
   assert.equal(body.y, 0);
   assert.equal(body.vx, 0);
 });
 
-test('멈춘 단풍이는 혼자 떨지 않는다', () => {
-  const resting = { x: 100, y: 0, vx: 0, vy: 0, resting: true };
-  assert.equal(tossStep(resting, 1 / 60, { left: 0, right: 200, top: 100 }), resting);
+test('hurry를 켜면 순간이동 없이 훨씬 빨리 착지한다', () => {
+  const launch = { x: 400, y: 300, vx: 900, vy: 1400, resting: false };
+  const normal = fall({ ...launch });
+  const hurried = fall({ ...launch, hurry: true });
+  assert.ok(hurried.body.resting && normal.body.resting);
+  assert.ok(hurried.steps < normal.steps * 0.6, `hurry ${hurried.steps} vs 보통 ${normal.steps} — 충분히 안 빠르다`);
+  assert.equal(hurried.body.y, 0);
 });
 
-test('천장에 부딪히면 아래로 꺾인다', () => {
-  const body = tossStep({ x: 100, y: 99, vx: 0, vy: 900, resting: false }, 1 / 60, { left: 0, right: 200, top: 100 });
-  assert.equal(body.y, 100);
-  assert.ok(body.vy < 0, '천장을 뚫고 올라간다');
+test('부딪힌 곳을 종류로 알려준다', () => {
+  const wall = tossStep({ x: 755, y: 200, vx: 1200, vy: 0, resting: false }, 1 / 60, COURT);
+  assert.equal(wall.impact, 'wall');
+  assert.ok(wall.vx < 0, '벽에서 안 튕긴다');
+
+  const ceiling = tossStep({ x: 400, y: 618, vx: 0, vy: 1200, resting: false }, 1 / 60, COURT);
+  assert.equal(ceiling.impact, 'ceiling');
+  assert.equal(ceiling.y, COURT.top);
+  assert.ok(ceiling.vy < 0, '천장을 뚫고 올라간다');
+
+  const floor = tossStep({ x: 400, y: 2, vx: 0, vy: -1200, resting: false }, 1 / 60, COURT);
+  assert.equal(floor.impact, 'floor');
+  assert.ok(floor.vy > 0, '바닥에서 안 튕긴다');
+
+  const flying = tossStep({ x: 400, y: 300, vx: 100, vy: 0, resting: false }, 1 / 60, COURT);
+  assert.equal(flying.impact, null, '허공에서 충돌이 보고된다');
+});
+
+test('바닥을 미끄러지는 동안에는 충돌을 도배하지 않는다', () => {
+  // 느린 접촉까지 보고하면 먼지와 진동이 매 프레임 터진다.
+  let body = { x: 400, y: 0, vx: 400, vy: 0, resting: false };
+  let reported = 0;
+  for (let i = 0; i < 180 && !body.resting; i++) {
+    body = tossStep(body, 1 / 60, COURT);
+    if (body.impact) reported++;
+  }
+  assert.equal(reported, 0, `미끄러지는데 충돌을 ${reported}번 보고했다`);
+});
+
+test('공기저항이 에너지를 단조 감소시킨다', () => {
+  // 이게 있어야 벽 사이를 영원히 왕복하지 않는다.
+  assert.ok(TOSS.air > 0);
+  let body = { x: 400, y: 400, vx: 1500, vy: 0, resting: false };
+  let previous = Infinity;
+  for (let i = 0; i < 30; i++) {
+    body = tossStep(body, 1 / 60, { ...COURT, top: 10000 });
+    const speed = Math.abs(body.vx);
+    assert.ok(speed <= previous + 1e-9, '수평 속도가 저절로 늘었다');
+    previous = speed;
+  }
+});
+
+test('물리 상수가 화면 크기에 맞춰 늘어난다', () => {
+  // 작은 폰에서 손가락 속도도 작아지므로, 스케일이 없으면 포물선만 쪼그라든다.
+  const small = tossStep({ x: 100, y: 200, vx: 0, vy: 0, resting: false }, 1 / 60, { left: 0, right: 400, top: 800, scale: 0.5 });
+  const large = tossStep({ x: 100, y: 200, vx: 0, vy: 0, resting: false }, 1 / 60, { left: 0, right: 400, top: 800, scale: 2 });
+  assert.ok(large.vy < small.vy, '큰 화면에서 중력이 더 세야 한다');
+});
+
+test('멈춘 단풍이는 혼자 떨지 않는다', () => {
+  const resting = { x: 100, y: 0, vx: 0, vy: 0, resting: true };
+  assert.equal(tossStep(resting, 1 / 60, COURT), resting);
+});
+
+test('걸음 시간은 거리에 비례하고 상한이 WALK_MS다', () => {
+  assert.equal(walkDuration(0), WALK_MIN_MS);
+  assert.equal(walkDuration(-300), walkDuration(300), '방향은 상관없다');
+  assert.ok(walkDuration(120) < walkDuration(300), '거리가 멀면 더 오래 걸어야 한다');
+  assert.ok(walkDuration(300) < walkDuration(330));
+  for (const distance of [0, 50, 300, 1200, 100000, NaN, undefined]) {
+    const ms = walkDuration(distance);
+    assert.ok(ms >= WALK_MIN_MS && ms <= WALK_MS, `${distance} -> ${ms}ms 범위 밖`);
+  }
 });
 
 test('포즈는 기분을 따르고, 오래 쉬면 하품한다', () => {
@@ -142,7 +215,8 @@ test('마찰과 반발이 에너지를 줄이는 쪽이다', () => {
 test('CSS 걸음 전환이 패트롤 단계보다 길지 않다', () => {
   // 전환이 더 길면 단계가 끝나도 아직 걷고 있어서, 화면 밖 체류가 계산보다 늘어난다.
   const css = readFileSync(new URL('./buddy.css', import.meta.url), 'utf8');
-  const seconds = Number(/\.buddy-stage\s*\{[^}]*transition:\s*transform\s+([\d.]+)s/u.exec(css)[1]);
-  assert.equal(seconds * 1000, WALK_MS, 'buddy.css의 전환 시간과 WALK_MS가 어긋났다');
+  const fallback = Number(/\.buddy-stage\s*\{[^}]*transition:\s*transform\s+var\(--walk-dur,\s*(\d+)ms\)/u.exec(css)[1]);
+  assert.equal(fallback, WALK_MS, 'buddy.css의 --walk-dur 기본값과 WALK_MS가 어긋났다');
+  const seconds = fallback / 1000;
   assert.ok(WALK_MS <= PATROL.exit && WALK_MS <= PATROL.enter);
 });

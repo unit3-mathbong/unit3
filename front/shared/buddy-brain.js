@@ -67,30 +67,69 @@ export function patrolStep(state, now, random = Math.random) {
 }
 
 // 집어던지기. y는 바닥에서 띄운 높이(px), 위가 +.
-export const TOSS = { gravity: 2600, bounce: 0.42, friction: 0.72, rest: 110 };
-// 아무리 세게 던져도 이만큼 지나면 바닥으로 내려 보낸다. 공중 체류 상한.
-export const MAX_FLIGHT_MS = 2200;
+// 길이 단위 상수(gravity, rest)는 1024x768 기준이고, bounds.scale로 기기 크기에 맞춰 늘린다.
+// 작은 폰에서 손가락 속도(px/s)도 같이 작아지므로, 스케일을 안 먹이면 포물선만 쪼그라든다.
+export const TOSS = {
+  gravity: 1800,     // 체공 시간을 벌어 포물선이 보이게
+  bounce: 0.58,      // 바닥 반발
+  wallBounce: 0.66,  // 벽은 바닥보다 잘 튕긴다
+  friction: 0.88,    // 바닥에 닿을 때마다 가로 속도에 곱한다
+  air: 0.35,         // 공기저항. 벽 사이 무한 왕복을 막는 종료 보장
+  rest: 90,          // 이보다 느리면 멈춘 것으로 본다
+};
+export const MAX_FLIGHT_MS = 3200;
+// 비행 상한에 걸렸을 때. 좌표를 옮기면 눈에 띄게 끊기므로, 대신 무겁고 안 튀게 만들어 떨군다.
+export const HURRY_GRAVITY = 2.5;
+export const HURRY_BOUNCE = 0.3;
 
-/** 한 스텝 적분. 벽·천장·바닥에서 튕기고, 느려지면 resting으로 끝난다. */
+/** 한 스텝 적분. impact는 이번 스텝에 부딪힌 곳('floor'|'wall'|'ceiling') 또는 null. */
 export function tossStep(body, dt, bounds) {
   if (body.resting) return body;
-  let vx = body.vx;
-  let vy = body.vy - TOSS.gravity * dt;
+  const scale = bounds.scale ?? 1;
+  const hurrying = body.hurry === true;
+  const gravity = TOSS.gravity * scale * (hurrying ? HURRY_GRAVITY : 1);
+  const floorBounce = TOSS.bounce * (hurrying ? HURRY_BOUNCE : 1);
+  const wallBounce = TOSS.wallBounce * (hurrying ? HURRY_BOUNCE : 1);
+  const rest = TOSS.rest * scale;
+  const drag = Math.max(0, 1 - TOSS.air * dt);
+  let vx = body.vx * drag;
+  let vy = body.vy * drag - gravity * dt;
   let x = body.x + vx * dt;
   let y = body.y + vy * dt;
-  let bounced = false;
-  if (x < bounds.left) { x = bounds.left; vx = -vx * TOSS.bounce; bounced = true; }
-  else if (x > bounds.right) { x = bounds.right; vx = -vx * TOSS.bounce; bounced = true; }
-  if (y > bounds.top) { y = bounds.top; vy = -Math.abs(vy) * TOSS.bounce; bounced = true; }
-  if (y < 0) {
-    y = 0;
-    bounced = true;
-    vy = Math.abs(vy) * TOSS.bounce;
-    vx *= TOSS.friction;
-    if (vy < TOSS.rest) vy = 0;
+  let impact = null;
+  // 미끄러지는 동안에는 매 프레임이 접촉이다. 연출이 도배되지 않게 느린 접촉은 보고하지 않는다.
+  if (x < bounds.left || x > bounds.right) {
+    const side = x < bounds.left ? 1 : -1;
+    const hit = Math.abs(vx);
+    x = side > 0 ? bounds.left : bounds.right;
+    vx = side * hit * wallBounce;
+    if (hit >= rest) impact = 'wall';
   }
-  const resting = y === 0 && vy === 0 && Math.abs(vx) < TOSS.rest;
-  return { x, y, vx: resting ? 0 : vx, vy, resting, bounced };
+  if (y > bounds.top) {
+    const hit = Math.abs(vy);
+    y = bounds.top;
+    vy = -hit * wallBounce;
+    if (hit >= rest) impact = 'ceiling';
+  }
+  if (y < 0) {
+    const hit = Math.abs(vy);
+    y = 0;
+    vy = hit * floorBounce;
+    vx *= TOSS.friction;
+    if (vy < rest) vy = 0;
+    if (hit >= rest) impact = 'floor';
+  }
+  const resting = y === 0 && vy === 0 && Math.abs(vx) < rest;
+  return { x, y, vx: resting ? 0 : vx, vy, resting, impact, hurry: body.hurry === true };
+}
+
+// 걸음은 거리와 무관하게 0.8초였다. 짧게 옮기면 굼뜨고 멀리 가면 순간이동처럼 보였다.
+// 이제 일정한 속도로 걷되, 상한이 WALK_MS라 패트롤의 5초 복귀 불변식은 그대로다.
+export const WALK_SPEED = 420;
+export const WALK_MIN_MS = 200;
+export function walkDuration(distancePx) {
+  const distance = Math.abs(Number(distancePx)) || 0;
+  return Math.min(WALK_MS, Math.max(WALK_MIN_MS, Math.round(distance / WALK_SPEED * 1000)));
 }
 
 /** 기분 + 무입력 시간 + 패트롤 단계 → CSS가 쓸 포즈 이름. */

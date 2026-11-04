@@ -22,12 +22,31 @@
   left: 0;
   bottom: 0;
   transform: translate(calc(var(--bx, 0) * 1px - 50%), calc(var(--by, 0) * -1px));
-  transition: transform .8s cubic-bezier(.33, 0, .25, 1);
+  /* 거리에 맞춘 지속시간을 buddy.js가 --walk-dur로 준다. 기본값은 buddy-brain.js의 WALK_MS. */
+  transition: transform var(--walk-dur, 800ms) cubic-bezier(.3, .15, .35, .95);
   will-change: transform;
 }
 /* 집혀 있거나 날아가는 동안에는 매 프레임 좌표를 직접 준다. 보간하면 손을 안 따라온다. */
 #danpung-buddy[data-pose="held"] .buddy-stage,
 #danpung-buddy[data-pose="thrown"] .buddy-stage { transition: none; }
+
+/* 바닥에 붙어 따라다니는 그림자. 높이를 읽게 해 주는 유일한 단서라 포물선이 포물선으로 보인다. */
+.buddy-shadow {
+  position: absolute;
+  left: 0;
+  bottom: 5px;
+  width: 44px;
+  height: 11px;
+  margin-left: -22px;
+  border-radius: 50%;
+  background: #193d57;
+  opacity: var(--shadow-alpha, .3);
+  transform: translateX(calc(var(--shadow-x, 0) * 1px)) scale(var(--shadow-scale, 1));
+  transition: transform var(--walk-dur, 800ms) cubic-bezier(.3, .15, .35, .95), opacity .2s linear;
+  pointer-events: none;
+}
+#danpung-buddy[data-pose="held"] .buddy-shadow,
+#danpung-buddy[data-pose="thrown"] .buddy-shadow { transition: opacity .12s linear; }
 
 /* 바라보는 방향. 포즈 애니메이션과 섞이지 않게 층을 나눈다. */
 .buddy-face { transform: scaleX(var(--face, 1)); transform-origin: 50% 100%; }
@@ -43,6 +62,7 @@
   pointer-events: auto;
   touch-action: none;
   cursor: grab;
+  -webkit-touch-callout: none;
   transform-origin: 50% 100%;
   filter: drop-shadow(3px 4px 0 #193d5740);
 }
@@ -175,7 +195,7 @@
   100% { opacity: 0; transform: translateX(-50%) scale(2.4); }
 }
 
-#danpung-buddy[data-pose="walk"]   .buddy-cat { animation: buddy-walk .62s steps(4, jump-none) infinite; }
+#danpung-buddy[data-pose="walk"]   .buddy-cat { animation: buddy-walk var(--step-dur, .62s) steps(4, jump-none) infinite; }
 #danpung-buddy[data-pose="stand"]  .buddy-cat { animation: buddy-breathe 2.6s ease-in-out infinite; }
 #danpung-buddy[data-pose="watch"]  .buddy-cat { animation: buddy-watch .72s ease-in-out infinite; }
 #danpung-buddy[data-pose="cheer"]  .buddy-cat { animation: buddy-cheer .7s ease-out 2; }
@@ -185,8 +205,26 @@
 #danpung-buddy[data-pose="last"]   .buddy-cat { animation: buddy-shiver .14s ease-in-out infinite; }
 #danpung-buddy[data-pose="yawn"]   .buddy-cat { animation: buddy-yawn 3.2s ease-in-out infinite; }
 #danpung-buddy[data-pose="held"]   .buddy-cat { animation: buddy-dangle .9s ease-in-out infinite; }
-#danpung-buddy[data-pose="thrown"] .buddy-cat { animation: buddy-tumble .45s linear infinite; }
+#danpung-buddy[data-pose="thrown"] .buddy-cat { animation: buddy-tumble var(--spin-dur, .45s) linear infinite; }
+#danpung-buddy[data-pose="thrown"][data-spin="ccw"] .buddy-cat { animation-direction: reverse; }
 #danpung-buddy[data-pose="dizzy"]  .buddy-cat { animation: buddy-dizzy .3s ease-in-out infinite; }
+
+@keyframes buddy-squash-floor {
+  0%   { transform: scale(1, 1); }
+  35%  { transform: scale(1.28, .7); }
+  70%  { transform: scale(.92, 1.08); }
+  100% { transform: scale(1, 1); }
+}
+@keyframes buddy-squash-wall {
+  0%   { transform: scale(1, 1); }
+  35%  { transform: scale(.7, 1.28); }
+  70%  { transform: scale(1.08, .92); }
+  100% { transform: scale(1, 1); }
+}
+/* 포즈 규칙과 특이도가 같으므로 순서로 이긴다. 부딪힌 축에 맞는 쪽을 쓴다. */
+#danpung-buddy[data-impact="floor"] .buddy-cat,
+#danpung-buddy[data-impact="ceiling"] .buddy-cat { animation: buddy-squash-floor .18s ease-out 1; }
+#danpung-buddy[data-impact="wall"] .buddy-cat { animation: buddy-squash-wall .18s ease-out 1; }
 
 /* 넘어지거나 착지할 때 먼지 한 번. */
 .buddy-puff {
@@ -205,6 +243,7 @@
 
 @media (max-width: 600px) {
   #danpung-buddy { --buddy-height: 76px; --cat-h: 56px; }
+  .buddy-shadow { width: 34px; height: 9px; margin-left: -17px; }
   .buddy-bubble { font-size: 12px; padding: 6px 10px; }
 }
 /* 가로 폰은 게임이 공간을 다 써야 한다. */
@@ -214,7 +253,7 @@
 body:has(#cat-guide-layer[open]) #danpung-buddy { display: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
-  .buddy-stage { transition: none; }
+  .buddy-stage, .buddy-shadow { transition: none; }
   #danpung-buddy .buddy-cat { animation: none !important; }
   #danpung-buddy .buddy-puff { animation: none !important; }
   .buddy-bubble { transition: none; }
