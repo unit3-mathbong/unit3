@@ -2,9 +2,13 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import {
-  IDLE_YAWN_MS, MAX_OFFSCREEN_MS, OFFSCREEN_LIMIT_MS, PATROL, SPEAK_COOLDOWN, TOSS, WALK_MIN_MS, WALK_MS,
-  nextTarget, patrolOffscreen, patrolStep, pickLine, pickPool, poseFor, tossStep, walkDuration,
+  MAX_OFFSCREEN_MS,
+  nextTarget, patrolOffscreen, patrolStep, pickLine, pickPool, poseFor, shouldLeave, tossStep, walkDuration,
 } from './buddy-brain.js';
+// 숫자는 전부 buddy-tune.js에 있다. 이 테스트가 그 파일의 불변식을 지킨다.
+import {
+  IDLE_YAWN_MS, LEAVE_MS, LEAVE_SPEED_MUL, OFFSCREEN_LIMIT_MS, PATROL, SPEAK_COOLDOWN, TOSS, WALK_MIN_MS, WALK_MS,
+} from './buddy-tune.js';
 import { LINES } from './buddy-lines.js';
 
 const first = () => 0;
@@ -196,9 +200,10 @@ test('멈춘 단풍이는 혼자 떨지 않는다', () => {
 
 test('걸음 시간은 거리에 비례하고 상한이 WALK_MS다', () => {
   assert.equal(walkDuration(0), WALK_MIN_MS);
-  assert.equal(walkDuration(-300), walkDuration(300), '방향은 상관없다');
-  assert.ok(walkDuration(120) < walkDuration(300), '거리가 멀면 더 오래 걸어야 한다');
-  assert.ok(walkDuration(300) < walkDuration(330));
+  assert.equal(walkDuration(-200), walkDuration(200), '방향은 상관없다');
+  // 표본 거리는 상한(WALK_MS)에 안 걸려야 한다. 걸리면 비례가 아니라 상한을 재는 테스트가 된다.
+  assert.ok(walkDuration(100) < walkDuration(200), '거리가 멀면 더 오래 걸어야 한다');
+  assert.ok(walkDuration(200) < walkDuration(240));
   for (const distance of [0, 50, 300, 1200, 100000, NaN, undefined]) {
     const ms = walkDuration(distance);
     assert.ok(ms >= WALK_MIN_MS && ms <= WALK_MS, `${distance} -> ${ms}ms 범위 밖`);
@@ -211,8 +216,23 @@ test('포즈는 기분을 따르고, 오래 쉬면 하품한다', () => {
   assert.equal(poseFor('watch', 0, 'roam'), 'watch');
   assert.equal(poseFor('aim', 0, 'exit'), 'walk');
   assert.equal(poseFor('aim', IDLE_YAWN_MS, 'roam'), 'yawn');
+  // 도착해 서 있으면 걷기 애니메이션을 멈춘다. walking을 안 주면 서 있는 것으로 본다.
+  assert.equal(poseFor('aim', 0, 'roam'), 'stand');
+  assert.equal(poseFor('aim', 0, 'roam', true), 'walk');
+  assert.equal(poseFor('aim', IDLE_YAWN_MS, 'roam', true), 'walk', '걷는 중엔 하품하지 않는다');
   assert.equal(poseFor('held', IDLE_YAWN_MS, 'roam'), 'held', '잡혀 있으면 하품하지 않는다');
   assert.equal(poseFor('idle', IDLE_YAWN_MS - 1, 'roam'), 'stand');
+});
+
+test('오래 막히면 떠나고 사건 중에는 안 떠난다', () => {
+  assert.ok(shouldLeave('aim', LEAVE_MS));
+  assert.ok(!shouldLeave('aim', LEAVE_MS - 1));
+  assert.ok(shouldLeave('last', LEAVE_MS), '마지막 투구도 같은 문제를 붙잡고 있는 상태다');
+  for (const mood of ['watch', 'cheer', 'fail', 'perfect', 'held', 'thrown', 'dizzy', 'pet']) {
+    assert.ok(!shouldLeave(mood, LEAVE_MS * 10), `${mood}는 사건이라 떠나지 않는다`);
+  }
+  assert.ok(LEAVE_MS > IDLE_YAWN_MS, '하품보다 먼저 떠나면 하품을 볼 일이 없다');
+  assert.ok(LEAVE_SPEED_MUL > 1, '나갈 때는 평소보다 빨라야 한다');
 });
 
 test('마찰과 반발이 에너지를 줄이는 쪽이다', () => {

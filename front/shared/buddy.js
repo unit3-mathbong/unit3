@@ -1,10 +1,15 @@
 // 경기 중 화면 아래를 돌아다니는 단풍이. 쉘(shell.js)이 띄우고, 게임 3개가 postMessage로 기분을 보낸다.
-// 로직은 buddy-brain.js, 대사는 buddy-lines.js. 여기는 DOM과 입력만 맡는다.
-import { LINES } from './buddy-lines.js?v=danpoong-3';
+// 로직은 buddy-brain.js, 숫자는 buddy-tune.js, 대사는 buddy-lines.js. 여기는 DOM과 입력만 맡는다.
+import { LINES } from './buddy-lines.js?v=danpoong-4';
 import {
-  BUBBLE_MS, IDLE_YAWN_MS, MAX_FLIGHT_MS, MAX_OFFSCREEN_MS, WALK_MS,
-  nextTarget, patrolOffscreen, patrolStep, pickLine, pickPool, poseFor, tossStep, walkDuration,
-} from './buddy-brain.js?v=danpoong-3';
+  MAX_OFFSCREEN_MS,
+  patrolOffscreen, patrolStep, pickLine, pickPool, poseFor, shouldLeave, tossStep, walkDuration,
+} from './buddy-brain.js?v=danpoong-4';
+import {
+  BASE_VIEWPORT, BUBBLE_MS, DIZZY_MS, EDGE, IDLE_YAWN_MS, LEAVE_SPEED_MUL, MAX_CATCH_UP,
+  MAX_FLIGHT_MS, MAX_TOSS_SPEED, OFFSCREEN_X, PATROL, PET_MS, PHYSICS_DT, SAMPLE_MS,
+  SHADOW_FADE, TYPE_MS, WALK_MS,
+} from './buddy-tune.js?v=danpoong-4';
 
 // 그림이 늘어나면 이 표와 아래 POSE_SPRITE만 고치면 된다. box는 PNG에서 투명 여백을 뺀
 // 실제 고양이 영역이다. 이 영역만큼만 잘라 써야 클릭 판정이 조준 버튼을 훔치지 않는다.
@@ -20,14 +25,7 @@ const POSE_SPRITE = {
   walk: 'side', watch: 'side', held: 'side', thrown: 'side', dizzy: 'side', fail: 'side', yawn: 'side',
   stand: 'sport', cheer: 'sport', spin: 'sport', last: 'sport', pet: 'sport',
 };
-const EDGE = 0.08;         // 화면 안에서 양끝을 비워 두는 비율
-const MAX_TOSS_SPEED = 3400;
-const BASE_VIEWPORT = 768; // 물리 상수의 기준 높이
-const SAMPLE_MS = 90;      // 놓기 직전 이 구간의 이동으로 던진 속도를 잡는다
-const SHADOW_FADE = 260;   // 이 높이쯤 뜨면 그림자가 거의 사라진다
 const HIT_MIN = 44;        // 집을 수 있는 최소 폭. 정면 복장은 56px 높이에서 28px밖에 안 된다
-const PHYSICS_DT = 1 / 120; // 고정 적분 간격
-const MAX_CATCH_UP = 0.25;  // 탭 복귀 때 따라잡을 최대 시간
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
@@ -43,6 +41,9 @@ let override = null, drag = null, toss = null;
 let offscreenSince = 0;
 let logicTimer = 0, watchTimer = 0, raf = 0, bubbleTimer = 0, typeTimer = 0, bumpTimer = 0;
 let buzzed = false;
+let walkUntil = 0;      // 이 시각까지는 걷는 중이다. 지나면 서 있는 포즈로 바꾼다
+let away = false;       // 나가는 중이거나 나가 있다. 다음 문제가 데려온다
+let leaveWalkAt = 0;    // 이 시각이 지나면 걸어 나간다. 0이면 이미 나갔다
 
 try { enabled = localStorage.getItem('sm-buddy') !== 'off'; } catch { /* 저장소가 막혀도 버디는 켠다 */ }
 
@@ -183,9 +184,9 @@ function say(key, force = false) {
       shownText.textContent = line.slice(0, at);
       restText.textContent = line.slice(at);
       if (at >= line.length) clearInterval(typeTimer);
-    }, 24);
+    }, TYPE_MS);
   }
-  bubbleTimer = setTimeout(() => { root.dataset.say = 'off'; }, BUBBLE_MS + line.length * 24);
+  bubbleTimer = setTimeout(() => { root.dataset.say = 'off'; }, BUBBLE_MS + line.length * TYPE_MS);
 }
 
 function puff() {
@@ -196,13 +197,19 @@ function puff() {
 
 function hold(pose, ms) { override = { pose, until: performance.now() + ms }; }
 
-function walkTo(fraction) {
+function walkTo(fraction, speedMul = 1) {
   const width = bandWidth();
+  // clamp 범위는 OFFSCREEN_X보다 넉넉해야 한다. 아니면 나가는 걸음이 중간에 잘린다.
   const target = clamp(fraction, -0.3, 1.3) * width;
+  // 같은 자리로 다시 걷지 않는다. 걷는 중에 --walk-dur를 덮어쓰면 전환이 끊겨
+  // 남은 거리를 한 프레임에 순간이동한다 (패트롤 wait 단계가 이걸 매번 했다).
+  if (Math.abs(target - bx) < 1) return;
   // 거리에 맞춘 지속시간 = 일정한 걸음 속도. 상한은 WALK_MS라 패트롤 타이밍은 그대로다.
-  const ms = walkDuration(target - bx);
+  // speedMul은 퇴장처럼 급할 때만 1보다 크다. 속도와 상한이 같이 나눠져 정확히 그 배수가 된다.
+  const ms = Math.round(walkDuration(target - bx) / speedMul);
+  walkUntil = performance.now() + ms;
   root.style.setProperty('--walk-dur', `${ms}ms`);
-  catEl.style.setProperty('--step-dur', `${Math.max(240, Math.round(ms / 2.2))}ms`);
+  catEl.style.setProperty('--step-dur', `${Math.max(300, Math.round(ms / 2.2))}ms`);
   setFace(target > bx ? 1 : -1);
   place(target, 0);
 }
@@ -210,8 +217,23 @@ function walkTo(fraction) {
 function ensureOnScreen() {
   const width = bandWidth();
   if (bx >= EDGE * width && bx <= (1 - EDGE) * width) return;
-  patrol = { phase: 'roam', until: performance.now() + 900, x: clamp(bx / width, EDGE, 1 - EDGE), side: patrol.side };
+  patrol = { phase: 'roam', until: performance.now() + PATROL.roamMin, x: clamp(bx / width, EDGE, 1 - EDGE), side: patrol.side };
   walkTo(patrol.x);
+}
+
+// 한 문제를 오래 붙잡고 있으면 방해하지 않는다. 다음 문제가 데려온다.
+function leave() {
+  away = true;
+  say('leave', true);   // 작별 인사가 쿨다운에 삼켜지면 그냥 사라진 것처럼 보인다
+  // 타자가 끝나고 읽을 시간 BUBBLE_MS의 절반만 주고 바로 나간다.
+  leaveWalkAt = performance.now() + lastLine.length * TYPE_MS + BUBBLE_MS / 2;
+}
+
+// 가장 가까운 벽으로, 보통 걸음의 LEAVE_SPEED_MUL배 속도로 나간다.
+function walkOut() {
+  root.dataset.say = 'off';   // 말풍선을 데리고 나가면 고양이 없는 말풍선이 화면 끝에 걸린다
+  setPose('walk');
+  walkTo(bx * 2 > bandWidth() ? 1 + OFFSCREEN_X : -OFFSCREEN_X, LEAVE_SPEED_MUL);
 }
 
 function logic() {
@@ -219,6 +241,12 @@ function logic() {
   const now = performance.now();
   if (drag || toss) return;
   if (override && now >= override.until) override = null;
+  if (away) {
+    // 집혀 있거나 날아가는 중이면 위에서 이미 return했다. 회복되면 이어서 나간다.
+    if (!override && leaveWalkAt && now >= leaveWalkAt) { leaveWalkAt = 0; walkOut(); }
+    return;
+  }
+  if (!override && shouldLeave(mood, now - idleSince)) { leave(); return; }
   if (!override) {
     if (mood === 'aim') {
       const before = patrol.phase;
@@ -232,15 +260,16 @@ function logic() {
       ensureOnScreen();
     }
   }
-  const pose = override ? override.pose : poseFor(mood, now - idleSince, patrol.phase);
+  const pose = override ? override.pose : poseFor(mood, now - idleSince, patrol.phase, now < walkUntil);
   setPose(pose);
   // 조준이 길어지면 혼자 논다. 사건이 없을 때만이라 플레이를 방해하지 않는다.
   if (!override && !why && mood === 'aim' && now - idleSince >= IDLE_YAWN_MS && Date.now() - lastSpokenAt > IDLE_YAWN_MS) say('idle');
 }
 
 // 어떤 이유로든 — 버그든, 세게 던졌든, 스크롤이든 — 5초 넘게 안 보이면 강제로 데려온다.
+// 스스로 나가 있는 away만 예외다. 그건 다음 문제가 데려온다.
 function watchdog() {
-  if (!visible || drag) return;
+  if (!visible || drag || away) return;
   const rect = catEl.getBoundingClientRect();
   const onScreen = rect.right > 8 && rect.left < window.innerWidth - 8
     && rect.bottom > 8 && rect.top < window.innerHeight - 8;
@@ -292,7 +321,7 @@ function release(event) {
   drag = null;
   if (moved < 6 || samples.length < 2) {
     // 톡 건드린 건 던지기가 아니라 쓰다듬기다.
-    hold('pet', 900);
+    hold('pet', PET_MS);
     setPose('pet');
     say('pet');
     return;
@@ -365,9 +394,12 @@ function bump(kind) {
 
 function land() {
   puff();
-  hold('dizzy', 1300);
+  // 나가려던 중이면 1/3만 쉬고 이어서 나간다. 집어서 붙잡아 둘 수는 없다.
+  const stun = away ? DIZZY_MS / 3 : DIZZY_MS;
+  hold('dizzy', stun);
   setPose('dizzy');
   say('dizzy');
+  if (away) leaveWalkAt = performance.now() + stun;
   patrol = { phase: 'roam', until: performance.now() + 1500, x: clamp(bx / bandWidth(), EDGE, 1 - EDGE), side: patrol.side };
 }
 
@@ -392,9 +424,12 @@ export function show(nextRound) {
   currentPose = '';
   idleSince = performance.now();
   lastSpokenAt = -Infinity;
+  away = false;
+  leaveWalkAt = 0;
+  walkUntil = 0;
   syncViewport();
   place(bandWidth() * 0.5, 0);
-  patrol = { phase: 'roam', until: performance.now() + 900, x: 0.5, side: -1 };
+  patrol = { phase: 'roam', until: performance.now() + PATROL.roamMin, x: 0.5, side: -1 };
   setPose('stand');
   clearInterval(logicTimer);
   clearInterval(watchTimer);
@@ -421,10 +456,13 @@ export function signal(nextMood, nextWhy) {
   why = nextWhy ?? null;
   if (changed) idleSince = performance.now();
   if (drag || toss) return;   // 집혀 있거나 날아가는 중엔 포즈를 안 뺏는다
+  // 기분이 바뀌는 순간이 곧 '다음 문제' 또는 '플레이어가 뭘 했다'다. 나가 있었으면 데려온다.
+  if (changed && away) { away = false; leaveWalkAt = 0; }
   if (mood === 'aim') {
     if (changed) {
-      patrol = { phase: 'roam', until: performance.now() + 700, x: clamp(bx / bandWidth(), EDGE, 1 - EDGE), side: patrol.side };
-      // 힌트가 붙은 조준은 패트롤 한 바퀴(4초+)를 기다리지 않고 바로 말한다.
+      ensureOnScreen();   // 밴드 밖이면 걸어 들어온다. 안에 있으면 아무 일도 안 한다
+      patrol = { phase: 'roam', until: performance.now() + PATROL.roamMin, x: clamp(bx / bandWidth(), EDGE, 1 - EDGE), side: patrol.side };
+      // 힌트가 붙은 조준은 패트롤 한 바퀴를 기다리지 않고 바로 말한다.
       if (why) say(mood, true);
     }
     return;

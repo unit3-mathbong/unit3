@@ -1,9 +1,9 @@
 // 단풍이 버디의 순수 로직. DOM을 전혀 건드리지 않아서 node --test로 돌릴 수 있다.
-// 화면 쪽은 buddy.js, 대사는 buddy-lines.js.
-
-export const SPEAK_COOLDOWN = 10000;
-export const IDLE_YAWN_MS = 15000;
-export const BUBBLE_MS = 2500;
+// 숫자는 buddy-tune.js, 화면은 buddy.js, 대사는 buddy-lines.js.
+import {
+  EDGE, ENTER_X, HURRY_BOUNCE, HURRY_GRAVITY, IDLE_YAWN_MS, LEAVE_MS, OFFSCREEN_X,
+  PATROL, ROAM_MIN_STEP, SPEAK_COOLDOWN, TOSS, WALK_MIN_MS, WALK_MS, WALK_SPEED,
+} from './buddy-tune.js?v=danpoong-4';
 
 // 사건은 쿨다운을 무시한다. 사건이 곧 재미고, 침묵하면 반응이 없는 것처럼 보인다.
 const PRIORITY = new Set(['perfect', 'fail', 'cheer', 'last', 'held', 'thrown', 'dizzy', 'pet']);
@@ -25,22 +25,19 @@ export function pickLine(pool, state, now, mood, random = Math.random, force = f
   return options[Math.min(options.length - 1, Math.floor(random() * options.length))];
 }
 
-// 조준 중 패트롤. 화면 밖에 머무는 시간이 5초를 넘으면 안 되므로,
-// wait의 상한과 enter의 길이를 합쳐도 5000 아래가 되도록 값을 고정한다.
-export const PATROL = { exit: 800, waitMin: 900, waitMax: 2000, enter: 800, roamMin: 900, roamMax: 1800 };
-// 걸어 나가고 들어오는 CSS 전환 시간. buddy.css의 .buddy-stage transition과 같아야
-// 단계가 끝나도 아직 걷고 있는 드리프트가 안 생긴다.
-export const WALK_MS = 800;
-export const MAX_OFFSCREEN_MS = PATROL.waitMax + PATROL.enter + WALK_MS;
-export const OFFSCREEN_LIMIT_MS = 5000;
+/** 조준 상태로 이만큼 아무 일도 없으면 인사하고 밖으로 나간다. 사건 기분은 금세 지나가므로 뺀다. */
+export const shouldLeave = (mood, idleMs) => (mood === 'aim' || mood === 'last') && idleMs >= LEAVE_MS;
 
-/** 현재 위치에서 최소 20% 떨어진 새 목표. 양끝은 조금 비워 둔다. */
+// 화면 밖에 머무는 시간. buddy-tune.js의 OFFSCREEN_LIMIT_MS 아래여야 하고, 테스트가 막는다.
+export const MAX_OFFSCREEN_MS = PATROL.waitMax + PATROL.enter + WALK_MS;
+
+/** 현재 위치에서 최소 ROAM_MIN_STEP 떨어진 새 목표. 양끝은 조금 비워 둔다. */
 export function nextTarget(current, random = Math.random) {
   for (let tries = 0; tries < 8; tries++) {
-    const x = 0.08 + random() * 0.84;
-    if (Math.abs(x - current) >= 0.2) return x;
+    const x = EDGE + random() * (1 - 2 * EDGE);
+    if (Math.abs(x - current) >= ROAM_MIN_STEP) return x;
   }
-  return current > 0.5 ? 0.08 : 0.92;
+  return current > 0.5 ? EDGE : 1 - EDGE;
 }
 
 export const patrolOffscreen = phase => phase === 'wait';
@@ -51,36 +48,21 @@ export function patrolStep(state, now, random = Math.random) {
   switch (state.phase) {
     case 'roam': {
       const side = random() < 0.5 ? -1 : 1;
-      return { phase: 'exit', side, until: now + PATROL.exit, x: side < 0 ? -0.25 : 1.25 };
+      return { phase: 'exit', side, until: now + PATROL.exit, x: side < 0 ? -OFFSCREEN_X : 1 + OFFSCREEN_X };
     }
     case 'exit':
       return { ...state, phase: 'wait', until: now + PATROL.waitMin + random() * (PATROL.waitMax - PATROL.waitMin) };
     case 'wait': {
       const side = random() < 0.5 ? -1 : 1;
-      return { phase: 'enter', side, until: now + PATROL.enter, x: side < 0 ? 0.12 : 0.88 };
+      return { phase: 'enter', side, until: now + PATROL.enter, x: side < 0 ? ENTER_X : 1 - ENTER_X };
     }
     default:
       return { ...state, phase: 'roam', until: now + PATROL.roamMin + random() * (PATROL.roamMax - PATROL.roamMin), x: nextTarget(state.x, random) };
   }
 }
 
-// 집어던지기. y는 바닥에서 띄운 높이(px), 위가 +.
-// 길이 단위 상수(gravity, rest)는 1024x768 기준이고, bounds.scale로 기기 크기에 맞춰 늘린다.
-// 작은 폰에서 손가락 속도(px/s)도 같이 작아지므로, 스케일을 안 먹이면 포물선만 쪼그라든다.
-export const TOSS = {
-  gravity: 1800,     // 체공 시간을 벌어 포물선이 보이게
-  bounce: 0.58,      // 바닥 반발
-  wallBounce: 0.66,  // 벽은 바닥보다 잘 튕긴다
-  friction: 0.88,    // 바닥에 닿을 때마다 가로 속도에 곱한다
-  air: 0.35,         // 공기저항. 벽 사이 무한 왕복을 막는 종료 보장
-  rest: 90,          // 이보다 느리면 멈춘 것으로 본다
-};
-export const MAX_FLIGHT_MS = 3200;
-// 비행 상한에 걸렸을 때. 좌표를 옮기면 눈에 띄게 끊기므로, 대신 무겁고 안 튀게 만들어 떨군다.
-export const HURRY_GRAVITY = 2.5;
-export const HURRY_BOUNCE = 0.3;
-
-/** 한 스텝 적분. impact는 이번 스텝에 부딪힌 곳('floor'|'wall'|'ceiling') 또는 null. */
+/** 한 스텝 적분. impact는 이번 스텝에 부딪힌 곳('floor'|'wall'|'ceiling') 또는 null.
+ *  y는 바닥에서 띄운 높이(px), 위가 +. bounds.scale로 기기 크기에 맞춘다. */
 export function tossStep(body, dt, bounds) {
   if (body.resting) return body;
   const scale = bounds.scale ?? 1;
@@ -123,15 +105,14 @@ export function tossStep(body, dt, bounds) {
 
 // 걸음은 거리와 무관하게 0.8초였다. 짧게 옮기면 굼뜨고 멀리 가면 순간이동처럼 보였다.
 // 이제 일정한 속도로 걷되, 상한이 WALK_MS라 패트롤의 5초 복귀 불변식은 그대로다.
-export const WALK_SPEED = 420;
-export const WALK_MIN_MS = 200;
 export function walkDuration(distancePx) {
   const distance = Math.abs(Number(distancePx)) || 0;
   return Math.min(WALK_MS, Math.max(WALK_MIN_MS, Math.round(distance / WALK_SPEED * 1000)));
 }
 
-/** 기분 + 무입력 시간 + 패트롤 단계 → CSS가 쓸 포즈 이름. */
-export function poseFor(mood, idleMs, patrolPhase) {
+/** 기분 + 무입력 시간 + 패트롤 단계 → CSS가 쓸 포즈 이름.
+ *  walking을 안 주면 서 있는 것으로 본다. */
+export function poseFor(mood, idleMs, patrolPhase, walking = false) {
   if (mood === 'held' || mood === 'thrown' || mood === 'dizzy' || mood === 'pet') return mood;
   if (mood === 'watch') return 'watch';
   if (mood === 'cheer') return 'cheer';
@@ -139,9 +120,9 @@ export function poseFor(mood, idleMs, patrolPhase) {
   if (mood === 'fail') return 'fail';
   if (mood === 'last') return 'last';
   if (mood === 'aim') {
-    if (patrolPhase === 'exit' || patrolPhase === 'enter') return 'walk';
-    if (patrolPhase === 'wait') return 'walk';
-    return idleMs >= IDLE_YAWN_MS ? 'yawn' : 'walk';
+    // 걷는 중이거나 나들이 단계면 걷기. 도착해 서 있으면 숨쉬기(오래 쉬면 하품).
+    if (patrolPhase !== 'roam' || walking) return 'walk';
+    return idleMs >= IDLE_YAWN_MS ? 'yawn' : 'stand';
   }
   return idleMs >= IDLE_YAWN_MS ? 'yawn' : 'stand';
 }

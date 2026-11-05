@@ -1,6 +1,16 @@
 /* 경기 중 돌아다니는 단풍이. 로직은 buddy.js / buddy-brain.js, 대사는 buddy-lines.js.
    시야를 가리지 않는 게 최우선이다. 밴드는 화면 아래 끝에 붙고, 고양이 몸통만 집을 수 있다. */
 
+/* 좌표 변수를 @property로 등록해야 걸음이 '걸음'이 된다.
+   미등록 커스텀 프로퍼티는 보간이 안 되는 타입이라, --bx만 바꾸면 transform이
+   전환 없이 즉시 튀었다 (= 단풍이가 매번 순간이동했다). <number>로 등록하면
+   아래 .buddy-stage의 transition이 실제로 돌아간다. 던지기 중에는 포즈별로
+   transition: none이라 rAF가 주는 좌표가 그대로 쓰인다. */
+@property --bx { syntax: '<number>'; inherits: false; initial-value: 0; }
+@property --by { syntax: '<number>'; inherits: false; initial-value: 0; }
+@property --shadow-x { syntax: '<number>'; inherits: false; initial-value: 0; }
+@property --shadow-scale { syntax: '<number>'; inherits: false; initial-value: 1; }
+
 /* 자리를 이 네 변수로만 정한다. 나중에 '게임 밑 전용 띠'로 옮기려면
    --buddy-bottom 을 띠 높이만큼 올리고 iframe#game 높이를 그만큼 줄이면 끝이다. */
 #danpung-buddy {
@@ -22,8 +32,8 @@
   left: 0;
   bottom: 0;
   transform: translate(calc(var(--bx, 0) * 1px - 50%), calc(var(--by, 0) * -1px));
-  /* 거리에 맞춘 지속시간을 buddy.js가 --walk-dur로 준다. 기본값은 buddy-brain.js의 WALK_MS. */
-  transition: transform var(--walk-dur, 800ms) cubic-bezier(.3, .15, .35, .95);
+  /* 거리에 맞춘 지속시간을 buddy.js가 --walk-dur로 준다. 기본값은 buddy-tune.js의 WALK_MS. */
+  transition: transform var(--walk-dur, 1200ms) cubic-bezier(.3, .15, .35, .95);
   will-change: transform;
 }
 /* 집혀 있거나 날아가는 동안에는 매 프레임 좌표를 직접 준다. 보간하면 손을 안 따라온다. */
@@ -42,7 +52,7 @@
   background: #193d57;
   opacity: var(--shadow-alpha, .3);
   transform: translateX(calc(var(--shadow-x, 0) * 1px)) scale(var(--shadow-scale, 1));
-  transition: transform var(--walk-dur, 800ms) cubic-bezier(.3, .15, .35, .95), opacity .2s linear;
+  transition: transform var(--walk-dur, 1200ms) cubic-bezier(.3, .15, .35, .95), opacity .2s linear;
   pointer-events: none;
 }
 #danpung-buddy[data-pose="held"] .buddy-shadow,

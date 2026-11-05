@@ -1,6 +1,6 @@
 
-import { explain } from './guide.js?v=danpoong-3';
-import * as buddy from './buddy.js?v=danpoong-3';
+import { explain } from './guide.js?v=danpoong-4';
+import * as buddy from './buddy.js?v=danpoong-4';
 
 const names = ['볼링', '야구', '농구'];
 const game = document.querySelector('#game');
