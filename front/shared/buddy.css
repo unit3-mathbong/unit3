@@ -87,7 +87,7 @@
   transform: translateX(var(--bub-shift, -50%));
   margin: 0;
   padding: 7px 12px;
-  max-width: min(260px, 60vw);
+  max-width: min(324px, 92vw);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

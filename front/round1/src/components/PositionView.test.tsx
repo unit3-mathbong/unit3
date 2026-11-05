@@ -16,9 +16,12 @@ it('keeps the chosen X coordinate when switching viewpoints', () => {
   expect(screen.getByRole('slider')).toHaveValue('23');
 });
 
-it('shows only the circumference formula instead of the solution hint', () => {
+it('keeps the circumference formula folded behind a hint button', () => {
   render(<BallSizeScreen problem={{question: '둘레는 60cm'}} attemptsUsed={0} feedback="" submitting={false} onSubmit={vi.fn()} />);
+  expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+  expect(screen.queryByText('원 둘레 = 2 × 원주율 × 반지름')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', {name: /힌트 보기/}));
+  expect(screen.getByText('원 둘레 = 2 × 원주율 × 반지름')).toBeInTheDocument();
   expect(screen.queryByText(/고양이의 힌트/)).not.toBeInTheDocument();
-  expect(screen.getByText('둘레 = 2 × 원주율 × 반지름')).toBeInTheDocument();
   expect(screen.queryByText(/÷ 6/)).not.toBeInTheDocument();
 });

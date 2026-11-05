@@ -31,6 +31,10 @@ test('직전에 한 말은 다시 고르지 않는다', () => {
 
 test('후보가 하나뿐이면 반복이라도 말한다', () => {
   assert.equal(pickLine(['혼자'], { lastLine: '혼자', lastSpokenAt: -Infinity }, 0, 'aim', first), '혼자');
+  // 입장 안내는 쿨다운에 삼켜지면 통째로 사라진다. force가 그걸 막는다.
+  const warm = { lastLine: '', lastSpokenAt: 1000 };
+  assert.equal(pickLine(['가'], warm, 1001, 'aim', first), null);
+  assert.equal(pickLine(['가'], warm, 1001, 'aim', first, true), '가');
 });
 
 test('pickPool은 실패 원인별로 갈리고 모르는 원인은 공용으로 떨어진다', () => {
@@ -39,6 +43,10 @@ test('pickPool은 실패 원인별로 갈리고 모르는 원인은 공용으로
   assert.deepEqual(pickPool(LINES, 3, 'fail', undefined), LINES.common.fail);
   assert.deepEqual(pickPool(LINES, 1, 'held'), LINES.common.held);
   assert.deepEqual(pickPool(LINES, 9, 'aim'), []);
+  // 객체 풀은 fail 전용이 아니다. 반지름 화면은 aim에 why를 붙여 쓴다.
+  assert.deepEqual(pickPool(LINES, 1, 'aim', 'formula'), ['원 둘레의 공식은 2 × 원주율 × 반지름이다옹.']);
+  assert.deepEqual(pickPool(LINES, 1, 'aim'), LINES[1].aim.default);
+  assert.deepEqual(pickPool(LINES, 1, 'aim', '없는원인'), LINES[1].aim.default);
 });
 
 test('모든 대사가 한 줄 한 문장이고 28자를 넘지 않는다', () => {

@@ -9,20 +9,18 @@ export const BUBBLE_MS = 2500;
 const PRIORITY = new Set(['perfect', 'fail', 'cheer', 'last', 'held', 'thrown', 'dizzy', 'pet']);
 export const isPriority = mood => PRIORITY.has(mood);
 
-/** 라운드·기분·실패원인으로 대사 후보를 고른다. 없으면 공용으로 떨어진다. */
+/** 라운드·기분·이유로 대사 후보를 고른다. 풀이 객체면 why로 한 번 더 들어간다.
+ *  (fail의 실패 원인, aim의 화면 종류…) 없으면 공용으로 떨어진다. */
 export function pickPool(lines, round, mood, why) {
-  const game = lines[round] ?? {};
-  if (mood === 'fail') {
-    const causes = game.fail ?? {};
-    return causes[why] ?? lines.common.fail ?? [];
-  }
-  return game[mood] ?? lines.common[mood] ?? [];
+  const pool = (lines[round] ?? {})[mood] ?? lines.common[mood] ?? [];
+  if (Array.isArray(pool)) return pool;
+  return pool[why] ?? pool.default ?? lines.common[mood] ?? [];
 }
 
-/** 쿨다운 안이면 null. 직전에 한 말은 다시 고르지 않는다. */
-export function pickLine(pool, state, now, mood, random = Math.random) {
+/** 쿨다운 안이면 null. 직전에 한 말은 다시 고르지 않는다. force면 쿨다운을 건너뛴다. */
+export function pickLine(pool, state, now, mood, random = Math.random, force = false) {
   if (!pool?.length) return null;
-  if (!isPriority(mood) && now - state.lastSpokenAt < SPEAK_COOLDOWN) return null;
+  if (!force && !isPriority(mood) && now - state.lastSpokenAt < SPEAK_COOLDOWN) return null;
   const options = pool.length > 1 ? pool.filter(line => line !== state.lastLine) : pool;
   return options[Math.min(options.length - 1, Math.floor(random() * options.length))];
 }

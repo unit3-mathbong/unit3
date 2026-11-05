@@ -1,10 +1,10 @@
 // 경기 중 화면 아래를 돌아다니는 단풍이. 쉘(shell.js)이 띄우고, 게임 3개가 postMessage로 기분을 보낸다.
 // 로직은 buddy-brain.js, 대사는 buddy-lines.js. 여기는 DOM과 입력만 맡는다.
-import { LINES } from './buddy-lines.js?v=danpoong-2';
+import { LINES } from './buddy-lines.js?v=danpoong-3';
 import {
   BUBBLE_MS, IDLE_YAWN_MS, MAX_FLIGHT_MS, MAX_OFFSCREEN_MS, WALK_MS,
   nextTarget, patrolOffscreen, patrolStep, pickLine, pickPool, poseFor, tossStep, walkDuration,
-} from './buddy-brain.js?v=danpoong-2';
+} from './buddy-brain.js?v=danpoong-3';
 
 // 그림이 늘어나면 이 표와 아래 POSE_SPRITE만 고치면 된다. box는 PNG에서 투명 여백을 뺀
 // 실제 고양이 영역이다. 이 영역만큼만 잘라 써야 클릭 판정이 조준 버튼을 훔치지 않는다.
@@ -161,8 +161,8 @@ function positionBubble() {
   else { bubbleEl.style.setProperty('--bub-shift', '-50%'); bubbleEl.style.setProperty('--bub-tail', '50%'); }
 }
 
-function say(key) {
-  const line = pickLine(pickPool(LINES, round, key, why), { lastLine, lastSpokenAt }, Date.now(), key);
+function say(key, force = false) {
+  const line = pickLine(pickPool(LINES, round, key, why), { lastLine, lastSpokenAt }, Date.now(), key, Math.random, force);
   if (!line) return;
   lastLine = line;
   lastSpokenAt = Date.now();
@@ -225,7 +225,8 @@ function logic() {
       patrol = patrolStep(patrol, now, Math.random);
       if (patrol.phase !== before) {
         walkTo(patrol.x);
-        if (patrol.phase === 'roam') say(now - idleSince >= IDLE_YAWN_MS ? 'yawn' : 'aim');
+        // 힌트가 붙어 있으면 하품으로 새지 않는다. 그래야 공식이 계속 돌아온다.
+        if (patrol.phase === 'roam') say(!why && now - idleSince >= IDLE_YAWN_MS ? 'yawn' : 'aim');
       }
     } else {
       ensureOnScreen();
@@ -234,7 +235,7 @@ function logic() {
   const pose = override ? override.pose : poseFor(mood, now - idleSince, patrol.phase);
   setPose(pose);
   // 조준이 길어지면 혼자 논다. 사건이 없을 때만이라 플레이를 방해하지 않는다.
-  if (!override && mood === 'aim' && now - idleSince >= IDLE_YAWN_MS && Date.now() - lastSpokenAt > IDLE_YAWN_MS) say('idle');
+  if (!override && !why && mood === 'aim' && now - idleSince >= IDLE_YAWN_MS && Date.now() - lastSpokenAt > IDLE_YAWN_MS) say('idle');
 }
 
 // 어떤 이유로든 — 버그든, 세게 던졌든, 스크롤이든 — 5초 넘게 안 보이면 강제로 데려온다.
@@ -421,7 +422,11 @@ export function signal(nextMood, nextWhy) {
   if (changed) idleSince = performance.now();
   if (drag || toss) return;   // 집혀 있거나 날아가는 중엔 포즈를 안 뺏는다
   if (mood === 'aim') {
-    if (changed) patrol = { phase: 'roam', until: performance.now() + 700, x: clamp(bx / bandWidth(), EDGE, 1 - EDGE), side: patrol.side };
+    if (changed) {
+      patrol = { phase: 'roam', until: performance.now() + 700, x: clamp(bx / bandWidth(), EDGE, 1 - EDGE), side: patrol.side };
+      // 힌트가 붙은 조준은 패트롤 한 바퀴(4초+)를 기다리지 않고 바로 말한다.
+      if (why) say(mood, true);
+    }
     return;
   }
   override = null;
