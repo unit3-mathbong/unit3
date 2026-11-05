@@ -12,8 +12,6 @@
   .mobile-hint[data-expanded=false] .mobile-hint-content{display:none}
   .mobile-hint[data-expanded=true] .mobile-hint-content{display:block;margin-top:10px}
   .bowling-stage .ball-diagram{width:min(100%,180px);margin:0 auto}
-  .bowling-stage .ball-formula-guide{position:static;max-width:100%;justify-content:flex-end}
-  .bowling-stage .ball-formula-guide img{translate:0 25px}
   .bowling-stage .ball-question h1{font-size:18px;padding:8px;margin-bottom:10px}
   .bowling-stage>div{gap:12px}
   .bowling-stage>div:has(>h1){min-height:calc(100dvh - 40px)}
