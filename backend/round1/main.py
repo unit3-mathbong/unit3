@@ -78,8 +78,7 @@ def bowl(game_id: str, submission: Throw):
                      session.ball_points, total, duration, submission.turn == 3)
         if submission.turn == 3:
             data.update(score=session.ball_points + total, ball_points=session.ball_points,
-                        split_points=total, duration_ms=duration,
-                         explanation="세 번의 투구 완료! 공 크기 정답 10점 + 매 투구 쓰러뜨린 핀 비율에 따라 최대 10점(소수점 버림), 총 40점 만점이에요.")
+                        split_points=total, duration_ms=duration)
             session.play_result = data
         session.throws.append(data)
         return data

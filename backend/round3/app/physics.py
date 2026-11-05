@@ -75,11 +75,11 @@ def evaluate(a, b, level, start_time=0):
     boxes = [(x, width, bottom, top, "wall", .55) for x, width, bottom, top in level["obstacles"]]
     boxes.append((level["x"] + 32/49, 12/49, level["y"] - 11/49, level["y"] + 75/49, "board", .72))
     x, y, vx, vy = 0., 2., 6.25, b * 6.25
-    success = perfect = bank = rim_hit = dead = False
+    success = perfect = bank = rim_hit = deflected = dead = False
     end = 15.5
 
     def contact(nx, ny, depth, bounce, kind):
-        nonlocal x, y, vx, vy, bank, rim_hit, dead
+        nonlocal x, y, vx, vy, bank, rim_hit, deflected, dead
         x += nx * (depth + 1e-8)
         y += ny * (depth + 1e-8)
         velocity = vx * nx + vy * ny
@@ -91,7 +91,12 @@ def evaluate(a, b, level, start_time=0):
             bank = True
         if kind == "rim":
             rim_hit = True
-        if kind in ("wall", "floor", "boundary"):
+        # Defenders and obstacles deflect the ball instead of ending the shot: a
+        # deflected ball that still drops through the hoop scores, for less. The
+        # floor and the side walls end it where it lands, as before.
+        if kind == "wall":
+            deflected = True
+        if kind in ("floor", "boundary"):
             dead = True
 
     for step in range(9601):
@@ -133,12 +138,12 @@ def evaluate(a, b, level, start_time=0):
             if abs(cross_x-level["x"]) <= level["rim"]-RADIUS-rim_radius:
                 success = True
                 end = cross_x
-                perfect = not bank and not rim_hit and abs(cross_x-level["x"]) < .12
+                perfect = not bank and not rim_hit and not deflected and abs(cross_x-level["x"]) < .12
         if dead and not success:
             end = min(end, max(.001, x))
         if success or dead:
             break
-    return {"success": success, "perfect": perfect, "end": end, "bank": bank, "rimHit": rim_hit}
+    return {"success": success, "perfect": perfect, "deflected": deflected, "end": end, "bank": bank, "rimHit": rim_hit}
 
 
 def score_game(rounds, levels=None):
@@ -152,7 +157,9 @@ def score_game(rounds, levels=None):
             if outcome["success"]:
                 won = True
                 goals += 1
-                points += (4 - attempt) * 100 + (50 if outcome["perfect"] else 0)
+                base = (4 - attempt) * 100
+                # A deflected goal counts, but for half: it was not the shot that was aimed.
+                points += base // 2 if outcome["deflected"] else base + (50 if outcome["perfect"] else 0)
         if not won and len(shots) != 3:
             raise ValueError("모든 라운드를 끝낸 뒤 기록을 등록해 주세요.")
     grade = "RETRY" if goals < 3 else "S" if points >= 900 else "A" if points >= 600 else "B"

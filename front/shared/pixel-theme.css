@@ -77,8 +77,19 @@ body .shoot small{color:#193d57}
 #registration-form label{width:100%}#registration-form input{min-width:0;padding:12px;max-width:100%}
 body .court-wrap canvas{image-rendering:auto}
 .coordinate-help{font-size:14px;line-height:1.8;margin:0}
-.bowling-guide{max-width:650px;background:#fffbea;border:3px solid #193d57;padding:20px;line-height:1.9}
-.bowling-guide h2{font-size:20px}.bowling-guide p{margin:14px 0}
+.bowling-guide,.game-guide{max-width:650px;background:#fffbea;border:3px solid #193d57;padding:20px;line-height:1.9}
+/* 규칙 박스는 글줄 길이가 아니라 .guide-stage 칸 폭을 꽉 채운다. */
+.guide-stage .game-guide{box-sizing:border-box;width:100%;max-width:none;text-align:center}
+.bowling-guide h2,.game-guide h2{font-size:20px}.bowling-guide p,.game-guide p{margin:14px 0}
+.guide-screen{min-height:100vh;display:grid;place-content:center;justify-items:center;gap:24px;padding:24px}
+/* 볼링 설명 화면(.bowling-stage)과 같은 액자 구조: 크림색 바깥 판 + 배경 그림이 깔린 안쪽 박스. */
+body .guide-screen.baseball-guide,body .guide-screen.basketball-guide{display:block;box-sizing:border-box;max-width:1000px;margin:28px auto;padding:24px;min-height:calc(100dvh - 64px);background:#fffbeaf5;border:4px solid #193d57;box-shadow:8px 8px 0 #236b8b}
+.guide-stage{box-sizing:border-box;width:100%;min-height:65dvh;display:grid;grid-template-columns:min(610px,100%);justify-content:center;align-content:center;justify-items:center;gap:24px;padding:24px;border:4px solid #193d57;background:center/cover}
+.baseball-guide .guide-stage{background-image:url('/round2-bg.png')}
+/* 체육관 사진이 없어서 임시로 공용 학교 배경을 쓴다. 체육관 그림이 생기면 이 url만 바꾸면 된다. */
+.basketball-guide .guide-stage{background-image:url('/school-bg.png')}
+.guide-screen h1{margin:0;background:#fffbea;border:4px solid #193d57;box-shadow:4px 4px 0 #54cc52;padding:16px 24px;font-size:24px}
+@media(max-width:700px){body .guide-screen.baseball-guide,body .guide-screen.basketball-guide{margin:12px;padding:12px;min-height:calc(100dvh - 24px)}.guide-stage{padding:12px;gap:16px}.guide-screen h1{font-size:22px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
 
 /* Keep the photograph and every field coordinate in the same responsive plane. */
