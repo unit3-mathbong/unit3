@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { studentsAt, collision } from './obstacles';
 
 // This app is served as static files during local development, so no bundler
 // environment object is available in the browser.
@@ -62,7 +63,7 @@ const pinStyle = ({ x, y }) => ({
   transform: `translate(-50%, -100%) scale(${depthScale(y)})`,
 });
 
-function ThrowAnimation({ start, landing, end, runner, isOut, topView }) {
+function ThrowAnimation({ start, landing, end, runner, isOut, topView, hit, groundPoint }) {
   const [progress, setProgress] = useState(0);
   useEffect(() => {
     let frame;
@@ -70,15 +71,15 @@ function ThrowAnimation({ start, landing, end, runner, isOut, topView }) {
     const tick = (now) => {
       started ??= now;
       const elapsed = Math.min((now - started) / 1600, 1);
-      setProgress(elapsed);
+      setProgress(hit ? Math.min(elapsed, hit.progress) : elapsed);
       if (elapsed < 1) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, []);
+  }, [hit]);
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const t = reduced ? 1 : Math.max(0, Math.min((progress - .18) / .7, 1));
-  const point = (p) => ({ x: start.x + (landing.x - start.x) * p, y: start.y + (landing.y - start.y) * p - (topView ? 0 : 20 * depthScale(start.y + (landing.y - start.y) * p) + 55 * Math.sin(Math.PI * p)) });
+  const t = Math.max(0, Math.min(((reduced ? (hit?.progress ?? 1) : progress) - .18) / .7, 1));
+  const point = (p) => { const ground = groundPoint(p); return {x: ground.x, y: ground.y - (topView ? 0 : 20 * depthScale(ground.y))}; };
   const ball = point(t);
   const scale = topView ? .65 : depthScale(start.y + (landing.y - start.y) * t) * .65;
   // A safe runner reaches the base before the ball; an out runner stops short.
@@ -100,7 +101,14 @@ function ThrowAnimation({ start, landing, end, runner, isOut, topView }) {
   </svg>;
 }
 
-function FieldMap({ problem, solved, flight, success }) {
+function FieldMap({ problem, solved, flight, success, seed, round, clockStart }) {
+  const [clock, setClock] = useState(0);
+  useEffect(() => {
+    let frame;
+    const tick = () => { setClock((performance.now() - clockStart.current) / 1000); frame = requestAnimationFrame(tick); };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [clockStart]);
   const [topView, setTopView] = useState(false);
   const unit = Math.min(290 / problem.a, 220 / problem.b);
   // Both views use the same ground coordinates: me=(0,0), runner=(0,b), friend=(a,b).
@@ -134,10 +142,24 @@ function FieldMap({ problem, solved, flight, success }) {
         <circle cx={start.x + 13} cy={start.y - 26} r="6" fill="#fffbea" stroke="#193d57" strokeWidth="2" />
         <g transform={`translate(${runner.x} ${runner.y}) scale(.6)`}><circle cy="-35" r="8" fill="#f3be8d" /><path d="M0 -26 V-10 M-10 -20 H10 M0 -10 L-8 0 M0 -10 L8 0" stroke="#193d57" strokeWidth="6" /><text y="20" textAnchor="middle" fontSize="18" fill="#193d57">주자</text></g>
       </svg>}
-      {flight && <ThrowAnimation key={flight.id} start={start} landing={landing} end={end} runner={runner} topView={topView} isOut={flight.distance === problem.answer} />}
+      {flight && <ThrowAnimation key={flight.id} start={start} landing={landing} end={end} runner={runner} topView={topView} groundPoint={p => project(problem.a * ratio * p, problem.b * ratio * p)} hit={flight.hit} isOut={flight.distance === problem.answer && !flight.hit} />}
+      <svg className="student-layer" viewBox={`0 0 520 ${FIELD_HEIGHT}`} aria-hidden="true">
+        {studentsAt(seed, round, flight ? flight.launchedMs / 1000 + Math.min(Math.max(0, clock - flight.launchedMs / 1000), flight.hit ? flight.hit.progress * 1.6 : 1.6) : clock).map((student, i) => {
+          const point = project(student.x * problem.a, student.y * problem.b);
+          const hit = flight?.hit?.student === i && clock >= flight.launchedMs / 1000 + flight.hit.progress * 1.6;
+          return <g key={i} transform={`translate(${point.x} ${point.y}) scale(${topView ? .65 : depthScale(point.y)})`}>
+            <ellipse cy="3" rx="12" ry="4" fill="#193d5733" />
+            <circle cy="-35" r="7" fill="#f3be8d" stroke="#193d57" strokeWidth="2" />
+            <path d="M-7 -42H7" stroke="#193d57" strokeWidth="5" />
+            <path d={`M0 -26V-12M-12 ${-20 + Math.sin(clock * 12 + i) * 5}L0 -23L12 ${-20 - Math.sin(clock * 12 + i) * 5}M0 -12L-8 0M0 -12L8 0`} stroke="#193d57" strokeWidth="5" fill="none" />
+            <path d="M0 -26V-13" stroke={['#4586c9','#8a65ad','#39a980'][i]} strokeWidth="10" />
+            {hit && <text y="-52" textAnchor="middle" fill="#b33e32" fontSize="16" fontWeight="bold">공에 맞았어요!</text>}
+          </g>;
+        })}
+      </svg>
       <div className={`player-pin player-you ${flight ? 'is-throwing-player' : ''}`} style={playerStyle(start)}><PixelPlayer role="내야수" color="yellow" /><b>나</b></div>
       <div className={`player-pin player-friend ${flight ? 'is-catching-player' : ''} ${solved && success ? 'catch-celebrate' : ''}`} style={playerStyle(end)}><PixelPlayer role="1루수" color="red" /><b>친구</b></div>
-      {solved && <div className={`field-verdict ${success ? 'out' : 'safe'}`}>{success ? 'OUT!' : 'SAFE!'}</div>}
+      {solved && <div className={`field-verdict ${success ? 'out' : 'safe'}`}>{flight?.hit ? '충돌!' : success ? 'OUT!' : 'SAFE!'}</div>}
     </div>
     <div className="map-legend"><span><i className="blue" />가로: 주자 ↔ 친구 {problem.a} m</span><span><i className="green" />세로: 나 ↔ 주자 {problem.b} m</span><span><i className="orange" />대각선 {diagonal}</span></div>
   </section>;
@@ -159,6 +181,8 @@ function App({ screen: controlledScreen, onScreenChange }) {
   const answerRef = useRef(null); const feedbackRef = useRef(null); const gameStartedAtRef = useRef(null);
   const savedRecord = useRef(null);
   const verifiedGame = useRef(null), submittedAnswers = useRef([]);
+  const launchTimes = useRef([]), clockStart = useRef(performance.now());
+  const [seed, setSeed] = useState(0);
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const continueLock = useRef(false);
@@ -182,7 +206,7 @@ function App({ screen: controlledScreen, onScreenChange }) {
       if (!savedRecord.current) {
         const response = await fetch(`${API_URL}/api/games/finish`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15000),
-          body: JSON.stringify({ nickname: nickname.trim() || '도전자', game_id: verifiedGame.current, answers: submittedAnswers.current }),
+          body: JSON.stringify({ nickname: nickname.trim() || '도전자', game_id: verifiedGame.current, answers: submittedAnswers.current, launch_times: launchTimes.current }),
         });
         const data = await response.json();
         if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : `기록 저장 오류 (${response.status})`);
@@ -203,18 +227,21 @@ function App({ screen: controlledScreen, onScreenChange }) {
       document.querySelector('.field-map')?.scrollIntoView({ block: 'start', behavior: 'instant' });
     }
     submittedAnswers.current[round] = Number(answer);
-    const correct = Number(answer) === problem.answer;
-    setFlight({ distance: Number(answer), id: round });
+    const launchedMs = Math.round(performance.now() - clockStart.current);
+    launchTimes.current[round] = launchedMs;
+    const hit = collision(seed, round, launchedMs, Number(answer), problem.answer);
+    const correct = Number(answer) === problem.answer && !hit;
+    setFlight({ distance: Number(answer), id: round, launchedMs, hit });
     flightTimer.current = setTimeout(() => {
       setSuccess(correct);
-      if (correct) setScore((value) => value + 10);
+      if (Number(answer) === problem.answer) setScore((value) => value + (hit ? 5 : 10));
     }, 1900);
   };
   const next = () => { if (success === null) return; setFlight(null); throwLock.current = false; if (round === problems.length - 1) { setCompletionTime(Math.max(0, Math.round((Date.now() - gameStartedAtRef.current) / 1000))); go('finish'); } else { setRound((value) => value + 1); setAnswer(''); setSuccess(null); setShowHint(false); } };
   const loadRankings = async () => { setRankingLoading(true); try { const response = await fetch(`${API_URL}/api/rankings`); if (!response.ok) throw new Error(); const data = await response.json(); setRankings(data.length ? data : demoRankings); } catch { setRankings(demoRankings); } finally { setRankingLoading(false); } };
   useEffect(() => { if (screen === 'ranking') loadRankings(); }, [screen]);
   /* 게임 화면에 들어올 때마다 새 판을 시작한다. 사이드바로 바로 들어와도 마찬가지. */
-  useEffect(() => { clearTimeout(flightTimer.current); setFlight(null); throwLock.current = false; if (screen !== 'game') return; setReady(false); setLoadError(false); submittedAnswers.current=[]; fetch(`${API_URL}/api/games`,{method:'POST'}).then(r=>{if(!r.ok)throw new Error();return r.json();}).then(data=>{verifiedGame.current=data.id;setProblems(data.problems.map(({a,b},i)=>({a,b,answer:Math.hypot(a,b),squareA:a*a,squareB:b*b,level:['WARM-UP','CHALLENGE','ALL-STAR'][i],hint:`${a}² + ${b}²를 계산해 보세요.`})));setReady(true);}).catch(()=>setLoadError(true)); savedRecord.current = null; gameStartedAtRef.current = Date.now(); setRound(0); setScore(0); setAnswer(''); setSuccess(null); setShowHint(false); setSaved(false); setSaveMessage(''); setCompletionTime(0); }, [screen]);
+  useEffect(() => { clearTimeout(flightTimer.current); setFlight(null); throwLock.current = false; if (screen !== 'game') return; setReady(false); setLoadError(false); submittedAnswers.current=[]; fetch(`${API_URL}/api/games`,{method:'POST'}).then(r=>{if(!r.ok)throw new Error();return r.json();}).then(data=>{verifiedGame.current=data.id;setSeed(data.obstacle_seed ?? 0);clockStart.current=performance.now();launchTimes.current=[];setProblems(data.problems.map(({a,b},i)=>({a,b,answer:Math.hypot(a,b),squareA:a*a,squareB:b*b,level:['WARM-UP','CHALLENGE','ALL-STAR'][i],hint:`${a}² + ${b}²를 계산해 보세요.`})));setReady(true);}).catch(()=>setLoadError(true)); savedRecord.current = null; gameStartedAtRef.current = Date.now(); setRound(0); setScore(0); setAnswer(''); setSuccess(null); setShowHint(false); setSaved(false); setSaveMessage(''); setCompletionTime(0); }, [screen]);
   /* 새 문제가 나오면 입력창으로, 채점이 끝나면 풀이로 포커스를 옮긴다. */
   useEffect(() => {
     if (screen !== 'game' || success !== null) return;
@@ -222,7 +249,7 @@ function App({ screen: controlledScreen, onScreenChange }) {
     else answerRef.current?.focus();
   }, [screen, round, success]);
   useEffect(() => { if (success !== null) feedbackRef.current?.focus(); }, [success]);
-  const saveRanking = async () => { const cleanName = nickname.trim(); if (!cleanName) { setSaveMessage('이름 또는 별명을 적어 주세요!'); return; } setSaveMessage('저장 중...'); try { const response = await fetch(`${API_URL}/api/games/finish`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nickname: cleanName, game_id: verifiedGame.current, answers: submittedAnswers.current }) }); if (!response.ok) throw new Error(); const record = await response.json(); savedRecord.current = record.id; window.parent.postMessage({ type: 'round-complete', round: 2, recordId: record.id, proof: verifiedGame.current }, window.location.origin); setSaved(true); setSaveMessage('명예의 전당에 기록했어요!'); await loadRankings(); } catch { setSaveMessage('저장에 실패했어요. 기록하기를 다시 눌러 주세요.'); } };
+  const saveRanking = async () => { const cleanName = nickname.trim(); if (!cleanName) { setSaveMessage('이름 또는 별명을 적어 주세요!'); return; } setSaveMessage('저장 중...'); try { const response = await fetch(`${API_URL}/api/games/finish`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nickname: cleanName, game_id: verifiedGame.current, answers: submittedAnswers.current, launch_times: launchTimes.current }) }); if (!response.ok) throw new Error(); const record = await response.json(); savedRecord.current = record.id; window.parent.postMessage({ type: 'round-complete', round: 2, recordId: record.id, proof: verifiedGame.current }, window.location.origin); setSaved(true); setSaveMessage('명예의 전당에 기록했어요!'); await loadRankings(); } catch { setSaveMessage('저장에 실패했어요. 기록하기를 다시 눌러 주세요.'); } };
 
   if (screen === 'game' && !ready) return <main className="page"><p>{loadError?'문제를 불러오지 못했어요.':'문제를 준비하고 있어요...'}</p>{loadError&&<button onClick={()=>location.reload()}>다시 불러오기</button>}</main>;
 
@@ -236,6 +263,6 @@ function App({ screen: controlledScreen, onScreenChange }) {
 
   if (screen === 'finish') return <main className="page finish-page"><section className="result-card"><p className="eyebrow">ROUND 02 COMPLETE</p><h2>야구 라운드 완료!</h2><p>{score} / 30점 · {formatDuration(completionTime)}</p><p>다음을 누르면 기록을 저장하고 다음 화면으로 이동해요.</p><button className="pixel-button primary" disabled={continuing} onClick={continueToNext}>{continuing ? '기록 저장 중...' : '다음'}</button><p role="status">{saveMessage}</p></section></main>;
 
-  return <main className="page game-page"><header className="game-header"><div className="logo"><BallIcon /> SM <b>BASEBALL</b></div><div className="mission-status"><div className="mission-count"><span>수비 미션</span>{round + 1} <i>/ {problems.length}</i></div><div className="mission-progress" role="progressbar" aria-valuemin={1} aria-valuemax={problems.length} aria-valuenow={round + 1} aria-label={`전체 ${problems.length}문제 중 ${round + 1}번째`}>{problems.map((_, index) => <b key={index} className={index < round || (index === round && success !== null) ? 'done' : index === round ? 'now' : ''} />)}</div></div><div className="points">★ <b>{score}</b>점</div></header><section className="game-layout"><FieldMap problem={problem} solved={success !== null} flight={flight} success={success} /><aside className="mission-card"><div className="card-tab">THROW MISSION</div><span className="level">{problem.level}</span><h2>주자를 잡아라!<br /><em>몇 m</em> 송구할까요?</h2><p className="mission-copy">가로와 세로를 각각 제곱해서 더한 뒤,<br />대각선 송구 거리를 찾아보세요.</p><div className="number-flow"><div><small>가로</small><b>{problem.a}²</b><span>= {problem.squareA}</span></div><i>+</i><div><small>세로</small><b>{problem.b}²</b><span>= {problem.squareB}</span></div><i>=</i><div className="unknown"><small>대각선</small><b>c²</b><span>?</span></div></div>{success === null ? <><button className="hint-button" aria-expanded={showHint} onClick={() => setShowHint((value) => !value)}>💡 {showHint ? '힌트 접기' : '계산 힌트 보기'}</button>{showHint && <div className="hint-box">{problem.hint}<br />두 값을 더한 뒤, 어떤 수를 제곱하면 그 값이 되는지 찾아보세요.</div>}<label htmlFor="answer">내가 찾은 송구 거리</label><div className="answer-row"><input id="answer" maxLength={MAX_ANSWER_DIGITS} disabled={flight !== null} ref={answerRef} value={answer} onChange={(event) => setAnswer(event.target.value.replace(/[^0-9]/g, '').slice(0, MAX_ANSWER_DIGITS))} onKeyDown={(event) => event.key === 'Enter' && answer && check()} inputMode="numeric" autoComplete="off" placeholder="?" /><span>m</span></div><button className="pixel-button primary throw-button" disabled={!answer || Number(answer) <= 0 || flight !== null} onClick={check}>{flight ? '공이 날아가는 중...' : '송구! 주자를 잡아라'} <span>→</span></button></> : <div className={`feedback ${success ? 'correct' : 'incorrect'}`} ref={feedbackRef} tabIndex={-1} role="status" aria-live="polite" onKeyDown={(event) => { if (event.key === 'Enter' && !event.repeat) next(); }}><h3>{success ? 'OUT! 1루수가 잡았어요! +10점' : Number(answer) < problem.answer ? '송구가 짧았어요! 주자는 SAFE.' : '공이 1루수를 넘었어요! 주자는 SAFE.'}</h3>{!success && <p className="given-answer">내가 쓴 답 <b>{answer} m</b></p>}<div className="solution-steps"><p><b>1</b>{problem.a}² + {problem.b}² = {problem.squareA} + {problem.squareB}</p><p><b>2</b>{problem.squareA} + {problem.squareB} = {problem.answer ** 2}</p><p><b>3</b>대각선 송구 거리 = <strong>{problem.answer} m</strong></p></div><p className="explain">대각선으로 던진 공의 거리는 <b>{problem.answer} m</b>예요!</p><button className="pixel-button primary throw-button" onClick={next}>{round === 2 ? '결과 확인하기' : '다음 미션'} <span>→</span></button></div>}</aside></section></main>;
+  return <main className="page game-page"><header className="game-header"><div className="logo"><BallIcon /> SM <b>BASEBALL</b></div><div className="mission-status"><div className="mission-count"><span>수비 미션</span>{round + 1} <i>/ {problems.length}</i></div><div className="mission-progress" role="progressbar" aria-valuemin={1} aria-valuemax={problems.length} aria-valuenow={round + 1} aria-label={`전체 ${problems.length}문제 중 ${round + 1}번째`}>{problems.map((_, index) => <b key={index} className={index < round || (index === round && success !== null) ? 'done' : index === round ? 'now' : ''} />)}</div></div><div className="points">★ <b>{score}</b>점</div></header><section className="game-layout"><FieldMap problem={problem} solved={success !== null} flight={flight} success={success} seed={seed} round={round} clockStart={clockStart} /><aside className="mission-card"><div className="card-tab">THROW MISSION</div><span className="level">{problem.level}</span><h2>주자를 잡아라!<br /><em>몇 m</em> 송구할까요?</h2><p className="mission-copy">송구 거리를 계산하고, 뛰어다니는 학생이 길을 비킬 때 던지세요.</p><div className="number-flow"><div><small>가로</small><b>{problem.a}²</b><span>= {problem.squareA}</span></div><i>+</i><div><small>세로</small><b>{problem.b}²</b><span>= {problem.squareB}</span></div><i>=</i><div className="unknown"><small>대각선</small><b>c²</b><span>?</span></div></div>{success === null ? <><button className="hint-button" aria-expanded={showHint} onClick={() => setShowHint((value) => !value)}>💡 {showHint ? '힌트 접기' : '계산 힌트 보기'}</button>{showHint && <div className="hint-box">{problem.hint}<br />두 값을 더한 뒤, 어떤 수를 제곱하면 그 값이 되는지 찾아보세요.</div>}<label htmlFor="answer">내가 찾은 송구 거리</label><div className="answer-row"><input id="answer" maxLength={MAX_ANSWER_DIGITS} disabled={flight !== null} ref={answerRef} value={answer} onChange={(event) => setAnswer(event.target.value.replace(/[^0-9]/g, '').slice(0, MAX_ANSWER_DIGITS))} onKeyDown={(event) => event.key === 'Enter' && answer && check()} inputMode="numeric" autoComplete="off" placeholder="?" /><span>m</span></div><button className="pixel-button primary throw-button" disabled={!answer || Number(answer) <= 0 || flight !== null} onClick={check}>{flight ? '공이 날아가는 중...' : '송구! 주자를 잡아라'} <span>→</span></button></> : <div className={`feedback ${success ? 'correct' : 'incorrect'}`} ref={feedbackRef} tabIndex={-1} role="status" aria-live="polite" onKeyDown={(event) => { if (event.key === 'Enter' && !event.repeat) next(); }}><h3>{flight?.hit ? '학생에게 공이 닿았어요! 수비 실패' : success ? 'OUT! 1루수가 잡았어요!' : Number(answer) < problem.answer ? '송구가 짧았어요! 주자는 SAFE.' : '공이 1루수를 넘었어요! 주자는 SAFE.'}</h3>{!success && <p className="given-answer">내가 쓴 답 <b>{answer} m</b></p>}<div className="solution-steps"><p><b>1</b>{problem.a}² + {problem.b}² = {problem.squareA} + {problem.squareB}</p><p><b>2</b>{problem.squareA} + {problem.squareB} = {problem.answer ** 2}</p><p><b>3</b>대각선 송구 거리 = <strong>{problem.answer} m</strong></p></div><p className="explain">대각선으로 던진 공의 거리는 <b>{problem.answer} m</b>예요!</p><button className="pixel-button primary throw-button" onClick={next}>{round === 2 ? '결과 확인하기' : '다음 미션'} <span>→</span></button></div>}</aside></section></main>;
 }
 export default App;

@@ -9,10 +9,14 @@ import pymysql
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+from obstacles import collision
 
 @asynccontextmanager
 async def lifespan(app):
     with get_connection() as connection, connection.cursor() as cursor:
+        cursor.execute("SELECT DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='round2_rankings' AND COLUMN_NAME='score'")
+        if cursor.fetchone()['DATA_TYPE'] != 'decimal':
+            cursor.execute('ALTER TABLE round2_rankings MODIFY score DECIMAL(2,1) UNSIGNED NOT NULL')
         cursor.execute('''CREATE TABLE IF NOT EXISTS round2_verified (
             id CHAR(36) PRIMARY KEY, problems JSON NOT NULL, answers JSON NULL,
             started_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, record_id BIGINT NULL)''')
@@ -39,6 +43,7 @@ class VerifiedResult(BaseModel):
     game_id: str = Field(min_length=36, max_length=36)
     answers: list[int] = Field(min_length=3, max_length=3)
     nickname: str = Field(default='도전자', min_length=1, max_length=12)
+    launch_times: list[int] | None = Field(default=None, min_length=3, max_length=3)
 
 
 # Non-overlapping ranges keep the arithmetic harder at each successive stage.
@@ -66,7 +71,8 @@ def start_verified():
     game_id = str(uuid4())
     with get_connection() as connection, connection.cursor() as cursor:
         cursor.execute('INSERT INTO round2_verified (id,problems) VALUES (%s,%s)', (game_id,json.dumps(problems)))
-    return {'id':game_id,'problems':[{'a':a,'b':b} for a,b,_ in problems]}
+    return {'id':game_id, 'obstacle_seed': int(game_id.replace('-', '')[:8], 16) % 10000,
+            'problems':[{'a':a,'b':b} for a,b,_ in problems]}
 
 
 @app.post('/api/games/finish', status_code=201)
@@ -79,14 +85,20 @@ def finish_verified(payload: VerifiedResult):
                 game=cursor.fetchone()
                 if not game:
                     raise HTTPException(404,'경기를 찾을 수 없습니다.')
+                times = payload.launch_times
+                if times is not None and any(t < 0 or t > 36000000 for t in times):
+                    raise HTTPException(422, '송구 시간이 올바르지 않습니다.')
+                stored_answers = payload.answers if times is None else {'answers': payload.answers, 'launch_times': times}
+                seed = int(payload.game_id.replace('-', '')[:8], 16) % 10000
+                score = sum((.5 if times is not None and collision(seed, i, times[i], answer, problem[2]) else 1) if answer == problem[2] else 0
+                            for i, (answer, problem) in enumerate(zip(payload.answers, json.loads(game['problems']))))
                 if game['record_id']:
-                    if json.loads(game['answers']) != payload.answers:
+                    if json.loads(game['answers']) != stored_answers:
                         raise HTTPException(409,'이미 저장된 경기입니다.')
-                    return {'id':game['record_id'], 'score': 10 * sum(answer==problem[2] for answer,problem in zip(payload.answers,json.loads(game['problems'])))}
-                score=sum(answer==problem[2] for answer,problem in zip(payload.answers,json.loads(game['problems'])))
+                    return {'id':game['record_id'], 'score': 10 * score}
                 cursor.execute('INSERT INTO round2_rankings (nickname,score,completion_time_seconds) VALUES (%s,%s,%s)',(payload.nickname.strip() or '도전자',score,min(36000,max(0,game['elapsed']))))
                 record_id=cursor.lastrowid
-                cursor.execute('UPDATE round2_verified SET answers=%s,record_id=%s WHERE id=%s',(json.dumps(payload.answers),record_id,payload.game_id))
+                cursor.execute('UPDATE round2_verified SET answers=%s,record_id=%s WHERE id=%s',(json.dumps(stored_answers),record_id,payload.game_id))
             connection.commit()
             # Store correct-answer counts for compatibility with existing rows
             # and the database's 0..3 constraint; expose points at the API boundary.
