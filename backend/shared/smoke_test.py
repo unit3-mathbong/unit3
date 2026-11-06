@@ -28,7 +28,18 @@ try:
     baseball = api.post('/round2/api/games').json()
     answers = [round((p['a']**2+p['b']**2)**.5) for p in baseball['problems']]
     answers[2] = 999
-    response = api.post('/round2/api/games/finish', json={'game_id': baseball['id'], 'nickname': 'smoke-test', 'answers': answers})
+    # Choose collision-free launch times within the game's elapsed window.
+    import sys
+    sys.path.insert(0, '/app/round2')
+    from obstacles import collision
+    launch_times = []
+    for i, answer in enumerate(answers):
+        launch_times.append(next(t for t in range(launch_times[-1] if launch_times else 0, 30000, 10)
+                                 if not collision(baseball['obstacle_seed'], i, t, answer, round((baseball['problems'][i]['a']**2 + baseball['problems'][i]['b']**2)**.5))))
+    with connect() as db, db.cursor() as cursor:
+        cursor.execute('UPDATE round2_verified SET started_at=DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 SECOND) WHERE id=%s', (baseball['id'],))
+        db.commit()
+    response = api.post('/round2/api/games/finish', json={'game_id': baseball['id'], 'nickname': 'smoke-test', 'answers': answers, 'launch_times': launch_times})
     assert response.status_code == 201, response.text
     assert response.json()['score'] == 20
     records[2] = response.json()['id']

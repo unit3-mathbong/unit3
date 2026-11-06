@@ -7,6 +7,8 @@ const X = x => ox + x * scale;
 // Leave headroom for randomized ceilings (up to 8.4) and a vertex at y=9.
 const verticalScale = 40;
 const Y = y => oy - y * verticalScale;
+const gymBackground = new Image();
+gymBackground.src = '/basketball-bg.png';
 
 function draw(ctx, { level, a, b, valid, ball, contacts = [], history, grid, defenderTime = 0 }) {
   const rect = (x, y, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
@@ -17,6 +19,9 @@ function draw(ctx, { level, a, b, valid, ball, contacts = [], history, grid, def
     ctx.fillStyle = color; ctx.font = `600 ${size}px monospace`; ctx.fillText(value, x, y);
   };
   ctx.clearRect(0, 0, 960, 500);
+  if (gymBackground.complete && gymBackground.naturalWidth) {
+    ctx.drawImage(gymBackground, 0, 0, 960, 500);
+  } else {
   rect(0, 0, 960, 440, '#e5f5ff');
   for (let y = 15; y < 350; y += 32) {
     line(0, y, 960, y, '#769b9520');
@@ -48,6 +53,7 @@ function draw(ctx, { level, a, b, valid, ball, contacts = [], history, grid, def
   }
   line(0, 434, 960, 434, '#f4f1d5', 4); line(0, 487, 960, 487, '#f7f3d9', 3);
   ctx.strokeStyle = '#f7f3d9'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(X(level.x), oy, 90, 22, 0, 0, Math.PI * 2); ctx.stroke();
+  }
   if (grid) {
     for (let x = 0; x <= 15; x++) { line(X(x), 63, X(x), oy, '#ffffff35'); if (x % 2 === 0) text(String(x), X(x) - 4, oy + 20); }
     for (let y = 0; y <= 9; y++) { line(ox, Y(y), 918, Y(y), '#ffffff35'); text(String(y), ox - 23, Y(y) + 4); }

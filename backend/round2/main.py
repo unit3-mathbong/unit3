@@ -9,6 +9,7 @@ import pymysql
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+from typing import Annotated
 from obstacles import collision
 
 @asynccontextmanager
@@ -20,6 +21,9 @@ async def lifespan(app):
         cursor.execute('''CREATE TABLE IF NOT EXISTS round2_verified (
             id CHAR(36) PRIMARY KEY, problems JSON NOT NULL, answers JSON NULL,
             started_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, record_id BIGINT NULL)''')
+        cursor.execute("SELECT COUNT(*) AS count FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='round2_verified' AND COLUMN_NAME='obstacle_mode'")
+        if not cursor.fetchone()['count']:
+            cursor.execute('ALTER TABLE round2_verified ADD COLUMN obstacle_mode BOOLEAN NOT NULL DEFAULT FALSE')
     yield
 
 
@@ -41,7 +45,7 @@ class RankingCreate(BaseModel):
 
 class VerifiedResult(BaseModel):
     game_id: str = Field(min_length=36, max_length=36)
-    answers: list[int] = Field(min_length=3, max_length=3)
+    answers: list[Annotated[int, Field(ge=0, le=999)]] = Field(min_length=3, max_length=3)
     nickname: str = Field(default='도전자', min_length=1, max_length=12)
     launch_times: list[int] | None = Field(default=None, min_length=3, max_length=3)
 
@@ -70,7 +74,7 @@ def start_verified():
     problems = generate_problems()
     game_id = str(uuid4())
     with get_connection() as connection, connection.cursor() as cursor:
-        cursor.execute('INSERT INTO round2_verified (id,problems) VALUES (%s,%s)', (game_id,json.dumps(problems)))
+        cursor.execute('INSERT INTO round2_verified (id,problems,obstacle_mode) VALUES (%s,%s,TRUE)', (game_id,json.dumps(problems)))
     return {'id':game_id, 'obstacle_seed': int(game_id.replace('-', '')[:8], 16) % 10000,
             'problems':[{'a':a,'b':b} for a,b,_ in problems]}
 
@@ -86,7 +90,10 @@ def finish_verified(payload: VerifiedResult):
                 if not game:
                     raise HTTPException(404,'경기를 찾을 수 없습니다.')
                 times = payload.launch_times
-                if times is not None and any(t < 0 or t > 36000000 for t in times):
+                if game.get('obstacle_mode') and times is None:
+                    raise HTTPException(422, '송구 기록이 필요합니다. 게임을 다시 시작해 주세요.')
+                if times is not None and (any(t < 0 or t > min(36000000, (game['elapsed'] + 2) * 1000) for t in times)
+                                          or times != sorted(times)):
                     raise HTTPException(422, '송구 시간이 올바르지 않습니다.')
                 stored_answers = payload.answers if times is None else {'answers': payload.answers, 'launch_times': times}
                 seed = int(payload.game_id.replace('-', '')[:8], 16) % 10000
@@ -119,6 +126,9 @@ def get_connection():
         charset="utf8mb4",
         cursorclass=pymysql.cursors.DictCursor,
         autocommit=True,
+        connect_timeout=5,
+        read_timeout=15,
+        write_timeout=15,
     )
     try:
         yield connection

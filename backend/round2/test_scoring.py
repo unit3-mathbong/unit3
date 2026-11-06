@@ -28,3 +28,22 @@ def test_api_returns_ten_points_per_correct_answer(monkeypatch, answers, expecte
     monkeypatch.setattr(main, 'get_connection', connect)
     result = main.finish_verified(main.VerifiedResult(game_id='a'*36, answers=answers, launch_times=times))
     assert result == {'id': 7, 'score': expected}
+
+
+@pytest.mark.parametrize('times', [None, [-1, 0, 0], [0, 9000000, 9000001], [100, 0, 200]])
+def test_obstacle_games_reject_missing_or_invalid_launch_times(monkeypatch, times):
+    class Cursor:
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def execute(self, *args): pass
+        def fetchone(self): return {'obstacle_mode': True, 'elapsed': 10, 'record_id': None}
+    class Connection:
+        def cursor(self): return Cursor()
+        def begin(self): pass
+        def rollback(self): pass
+    @contextmanager
+    def connect(): yield Connection()
+    monkeypatch.setattr(main, 'get_connection', connect)
+    with pytest.raises(main.HTTPException) as error:
+        main.finish_verified(main.VerifiedResult(game_id='a'*36, answers=[5, 13, 17], launch_times=times))
+    assert error.value.status_code == 422
