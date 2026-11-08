@@ -22,9 +22,18 @@ RACK_POOL = (tuple(ALL_PINS), *SPLIT_PRESETS)
 RACK_POINTS = 10
 PLAY_BALL_SCALE = .66
 PLAY_BALL_VISUAL_SCALE = .9375
+# The ball's contact disc is a touch smaller than the ball it draws, so a pin goes over when the
+# sprites meet rather than just before. Display size is unchanged; the gutter line still uses the
+# declared diameter, which is the rule the screen states.
+BALL_COLLISION_SCALE = .97
 PIT_Y = PINS[-1]['y']  # the lane ends at the back row; past it the ball drops into the pit
 FLOOR_MARGIN = 20.  # cm past a lane edge: far enough for a gutter ball to leave the drawn floor
 SETTLE = .6  # seconds a struck pin needs to finish tipping over
+# Angular acceleration at full lean. A struck pin goes flat in .708s; 2 * 38 gave .775s, slow
+# enough that pins floated down. This sets the fall rate only -- the 38 in the moment of inertia
+# below is the pin's modelled length for how hard an impact spins it, a different quantity.
+# Larger denominator = slower fall.
+PIN_FALL_RATE = 3 * 981 / (2 * 32)
 PIT_ROLL = .5  # seconds the ball keeps rolling past the pins before the replay cuts
 
 
@@ -66,7 +75,7 @@ def simulate(aim: int, diameter: float, standing: list[int] | None = None) -> di
     landing = float(aim)
     gutter = landing is None or landing - diameter / 2 < 0 or landing + diameter / 2 > 105
     # Equal drag on both velocity components preserves the aim slope until impact.
-    bodies = [dict(id=0, x=float(aim), y=0., vx=0., vy=105., r=diameter / 2,
+    bodies = [dict(id=0, x=float(aim), y=0., vx=0., vy=105., r=diameter * BALL_COLLISION_SCALE / 2,
                    mass=6., fallen=False, tilt=0., angle=0.)]
     bodies += [dict(**pin, vx=0., vy=0., r=6., mass=1.6, fallen=False, tilt=0., angle=0., omega=0.)
                for pin in PINS if pin['id'] in standing]
@@ -92,7 +101,7 @@ def simulate(aim: int, diameter: float, standing: list[int] | None = None) -> di
                 if body['fallen'] and body['tilt'] < 1:
                     theta = body['tilt'] * math.pi / 2
                     # Gravity accelerates the fall about the base (length in cm).
-                    body['omega'] += (3 * 981 / (2 * 38) * math.sin(theta) - 1.4 * body['omega']) * dt
+                    body['omega'] += (PIN_FALL_RATE * math.sin(theta) - 1.4 * body['omega']) * dt
                     body['tilt'] = min(1., body['tilt'] + body['omega'] * dt / (math.pi / 2))
                     if body['tilt'] == 1:
                         body['omega'] = 0.

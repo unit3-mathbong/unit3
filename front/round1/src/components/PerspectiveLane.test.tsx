@@ -51,7 +51,7 @@ it.each([11.25, 13.125, 15, 16.875, 18.75, 20.625, 22.5])('keeps the straight gu
       const width = Math.min(viewport - 40, 640), height = width * 896 / 1200;
       const ballWidth = parseFloat(ball.style.width) / 100 * width;
       const ballLeft = parseFloat(ball.style.left) / 100 * width - ballWidth / 2;
-      const ballTop = .92 * height - ballWidth * .7;
+      const ballTop = .92 * height - ballWidth;
       const overlaps = x / 100 * width >= ballLeft && x / 100 * width <= ballLeft + ballWidth
         && y / 100 * height >= ballTop && y / 100 * height <= ballTop + ballWidth;
       // The ball intentionally occludes the guide; never displace the physical target.

@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import main
-from games.bowling.play import ALL_PINS, PINS, PLAY_BALL_SCALE, PLAY_BALL_VISUAL_SCALE, RACK_POOL, SPLIT_PRESETS, aim_direction, back_row_x, new_racks, simulate, throw, throw_points
+from games.bowling.play import ALL_PINS, BALL_COLLISION_SCALE, PINS, PLAY_BALL_SCALE, PLAY_BALL_VISUAL_SCALE, RACK_POOL, SPLIT_PRESETS, aim_direction, back_row_x, new_racks, simulate, throw, throw_points
 
 DIAMETERS = range(12, 25, 2)
 RACKS = [ALL_PINS, [7, 10], [4, 6]]
@@ -102,7 +102,7 @@ def test_geometry_unchanged():
 
 @pytest.mark.parametrize('diameter', DIAMETERS)
 def test_physics(diameter):
-    assert len(throw(53, diameter)) == (6 if diameter in (16, 24) else 8)
+    assert len(throw(53, diameter)) == (6 if diameter in (18, 20) else 8)
     for aim in range(1, 9):
         assert len(throw(53 + aim, diameter)) == len(throw(53 - aim, diameter))
     assert len(throw(23, diameter)) < 8
@@ -212,7 +212,10 @@ def test_reduced_ball_physics(diameter):
     step = round(hit_time / dt)
     travel = sum(105 * math.exp(-.12 * dt * i) * dt for i in range(step))
     previous = travel - 105 * math.exp(-.12 * dt * (step - 1)) * dt
-    assert 70 - travel < effective / 2 + 6 <= 70 - previous
+    # The contact disc is BALL_COLLISION_SCALE of the ball that gets drawn, so a pin tips when the
+    # sprites meet. This assertion is what keeps that shrink from drifting.
+    reach = effective * BALL_COLLISION_SCALE / 2 + 6
+    assert 70 - travel < reach <= 70 - previous
 
 
 def test_api_scales_collision_diameter_exactly_once(client, monkeypatch):
