@@ -77,8 +77,21 @@ def install(app, connect):
                          COUNT(DISTINCT visitor_id) visitors FROM exhibition_visits
                          GROUP BY day ORDER BY day DESC LIMIT 30''')
             result['days'] = c.fetchall()
-            c.execute('''SELECT id, started_at, finished_at, next_round FROM game_sessions
-                         ORDER BY started_at DESC LIMIT 100''')
+            c.execute('''SELECT s.id, s.started_at, s.finished_at, s.next_round,
+                         GREATEST(0, TIMESTAMPDIFF(MICROSECOND, s.started_at,
+                             COALESCE(s.finished_at, CURRENT_TIMESTAMP(3))) DIV 1000) AS duration_ms,
+                         ROUND((COALESCE(r1.score / CASE WHEN EXISTS (
+                             SELECT 1 FROM round1_attempts a
+                             WHERE a.game_id=r1.record_id AND a.problem_code='BOWL40'
+                         ) THEN 40 ELSE 6 END, 0)
+                         + COALESCE(b.score / 3, 0)
+                         + COALESCE(r3.score / 1050, 0)) * 100, 2) AS total
+                         FROM game_sessions s
+                         LEFT JOIN session_results r1 ON r1.session_id=s.id AND r1.round_no=1
+                         LEFT JOIN session_results r2 ON r2.session_id=s.id AND r2.round_no=2
+                         LEFT JOIN round2_rankings b ON b.id=r2.record_id
+                         LEFT JOIN session_results r3 ON r3.session_id=s.id AND r3.round_no=3
+                         ORDER BY s.started_at DESC, s.id DESC LIMIT 100''')
             result['logs'] = c.fetchall()
             c.execute('SELECT UTC_TIMESTAMP() updated_at')
             result.update(c.fetchone())

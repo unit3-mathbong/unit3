@@ -11,6 +11,12 @@ function table(id, headings, rows) {
   document.querySelector(id).replaceChildren(table);
 }
 const time = value => value ? new Date(value+'Z').toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}) : '진행 중';
+const duration = value => {
+  if (value === null || value === undefined) return '—';
+  const seconds = Math.max(0, Math.floor(Number(value) / 1000));
+  const hours = Math.floor(seconds / 3600);
+  return `${hours ? `${hours}시간 ` : ''}${Math.floor(seconds % 3600 / 60)}분 ${seconds % 60}초`;
+};
 async function refresh() {
   if (!token || busy) return;
   busy=true;
@@ -25,7 +31,7 @@ async function refresh() {
     document.querySelector('#metrics').replaceChildren(...metrics.map(([label,value])=>{const el=document.createElement('article');el.textContent=label;const strong=document.createElement('strong');strong.textContent=value;el.append(strong);return el;}));
     table('#rounds',['라운드','완료 횟수','평균 원점수'],data.rounds.map(r=>[r.round_no,r.completions,Number(r.average_score).toFixed(2)]));
     table('#days',['날짜','방문 횟수','고유 브라우저'],data.days.map(d=>[d.day,d.visits,d.visitors]));
-    table('#logs',['게임 ID','시작 시각 (KST)','완주 시각 (KST)','진행'],data.logs.map(l=>[l.id,time(l.started_at),time(l.finished_at),l.next_round===4?'완주':`${l.next_round}라운드`]));
+    table('#logs',['게임 ID','시작 시각 (KST)','완주 시각 (KST)','진행','총점 / 300','소요 시간'],data.logs.map(l=>[l.id,time(l.started_at),time(l.finished_at),l.next_round===4?'완주':`${l.next_round}라운드`,l.total == null ? '—' : `${Number(l.total).toFixed(2)}점${l.finished_at ? '' : ' (현재)'}`,`${duration(l.duration_ms)}${l.finished_at ? '' : ' (경과)'}`]));
     status.textContent=`최근 갱신: ${time(data.updated_at)} · DB 연결 정상`;
   } catch(error){if(requestGeneration===generation)status.textContent=error.name==='TimeoutError'?'서버 응답이 지연됩니다. 다시 시도해 주세요.':error.message;} finally{busy=false;}
 }

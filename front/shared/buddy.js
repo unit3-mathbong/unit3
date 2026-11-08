@@ -15,6 +15,9 @@ import {
 // 실제 고양이 영역이다. 이 영역만큼만 잘라 써야 클릭 판정이 조준 버튼을 훔치지 않는다.
 const SPRITES = {
   side:   { src: '/danpung-side.png',  size: [846, 577],   box: [85, 43, 675, 523] },
+  side1:  { src: '/danpung-side-bowling.png', size: [846, 577], box: [81, 19, 679, 547] },
+  side2:  { src: '/danpung-side-baseball.png', size: [846, 577], box: [50, 38, 710, 528] },
+  side3:  { src: '/danpung-side-basketball.png', size: [846, 577], box: [85, 43, 675, 523] },
   front:  { src: '/danpung-front.png', size: [846, 577],   box: [292, 43, 262, 523] },
   sport1: { src: '/단풍이 볼링.png',   size: [1243, 848],  box: [397, 44, 466, 789] },
   sport2: { src: '/단풍이 야구.png',   size: [1024, 1024], box: [277, 102, 611, 902] },
@@ -121,7 +124,8 @@ function place(x, y) {
 }
 
 function applySprite(pose) {
-  const key = POSE_SPRITE[pose] === 'sport' ? (SPRITES[`sport${round}`] ? `sport${round}` : 'front') : POSE_SPRITE[pose] || 'front';
+  const family = POSE_SPRITE[pose] || 'front';
+  const key = SPRITES[`${family}${round}`] ? `${family}${round}` : family === 'sport' ? 'front' : family;
   if (key === currentSprite) return;
   currentSprite = key;
   const sprite = SPRITES[key];
