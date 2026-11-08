@@ -1,72 +1,52 @@
 import os
-import re
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
-pymysql = pytest.importorskip("pymysql")
-
-import db  # noqa: E402 (pymysql이 없으면 import db 자체가 실패하므로 위 skip 뒤에 둔다)
-
-SCHEMA = Path(__file__).resolve().parents[2] / "db" / "schema.sql"
-TEST_DATABASE = "sm_test"
-
-
-def _connect(database: str | None, *, user: str | None = None, password: str | None = None):
-    return pymysql.connect(
-        host=os.environ["MYSQL_HOST"],
-        port=int(os.environ["MYSQL_PORT"]),
-        user=user or os.environ["MYSQL_USER"],
-        password=os.environ["MYSQL_PASSWORD"] if password is None else password,
-        database=database,
-        autocommit=True,
-        charset="utf8mb4",
-    )
+SCHEMA = Path(__file__).resolve().parents[3] / "db" / "schema.sql"
 
 
 @pytest.fixture
 def mysql(monkeypatch):
-    """테스트용 DB를 비우고 db 모듈이 그 DB를 보도록 환경변수를 바꾼다.
+    """Use explicit test credentials and only a newly created disposable DB.
 
-    DB 접속 환경변수가 없으면(예: .env를 안 싣고 pytest를 돌린 경우) 접속을
-    시도하지 않고 곧장 skip한다 — 안 그러면 기본값(127.0.0.1:3306, 빈 비밀번호)으로
-    이 머신의 무관한 MySQL에 root로 붙어 테스트 DB를 만들어버릴 수 있다.
+    ROUND1_TEST_MYSQL_* credentials must have CREATE/DROP DATABASE privileges.
+    Deployment MYSQL_* settings and .env files are never used for provisioning.
     """
-    missing = [name for name in db.REQUIRED_ENV if not os.environ.get(name)]
+    keys = ("HOST", "PORT", "USER", "PASSWORD")
+    missing = [key for key in keys if not os.environ.get(f"ROUND1_TEST_MYSQL_{key}")]
     if missing:
-        pytest.skip(f"DB 접속 환경변수가 없어 건너뜀: {', '.join(missing)}")
+        pytest.skip("Isolated MySQL requires ROUND1_TEST_MYSQL_" + ", ".join(missing))
+    import pymysql
 
-    app_user = os.environ["MYSQL_USER"]
-    # GRANT 문은 자리표시자를 못 써서 f-string으로 삽입한다. MYSQL_USER는 환경변수라
-    # SQL 식별자로 안전한 문자만 있는지 확인하고 쓴다.
-    if not re.fullmatch(r"[A-Za-z0-9_]+", app_user):
-        pytest.fail(f"MYSQL_USER에 SQL 식별자로 쓸 수 없는 문자가 있습니다: {app_user!r}")
-
+    settings = {key.lower(): os.environ[f"ROUND1_TEST_MYSQL_{key}"] for key in keys}
+    database = "round1_test_" + uuid4().hex
+    connection = pymysql.connect(
+        host=settings["host"], port=int(settings["port"]),
+        user=settings["user"], password=settings["password"],
+        autocommit=True, charset="utf8mb4",
+    )
+    created = False
     try:
-        # ponytail: mysql 공식 이미지는 MYSQL_USER에게 MYSQL_DATABASE 하나에만 권한을 준다.
-        # 테스트 DB는 그 밖이라 root로 만들고 앱 사용자에게 권한을 내려준다.
-        root = _connect(
-            None, user="root", password=os.environ.get("MYSQL_ROOT_PASSWORD", "")
-        )
-    except Exception as error:  # MySQL 미기동
-        pytest.skip(f"MySQL 없음: {error}")
-
-    with root.cursor() as cursor:
-        cursor.execute(f"CREATE DATABASE IF NOT EXISTS {TEST_DATABASE} CHARACTER SET utf8mb4")
-        cursor.execute(f"GRANT ALL PRIVILEGES ON `{TEST_DATABASE}`.* TO {app_user}@'%'")
-        cursor.execute("FLUSH PRIVILEGES")
-    root.close()
-
-    connection = _connect(TEST_DATABASE)
-    with connection.cursor() as cursor:
-        cursor.execute("SET FOREIGN_KEY_CHECKS = 0")
-        cursor.execute("DROP TABLE IF EXISTS attempts")
-        cursor.execute("DROP TABLE IF EXISTS games")
-        cursor.execute("SET FOREIGN_KEY_CHECKS = 1")
-        for statement in SCHEMA.read_text().split(";"):
-            if statement.strip():
+        with connection.cursor() as cursor:
+            # No IF NOT EXISTS: never adopt or delete a pre-existing database.
+            cursor.execute(f"CREATE DATABASE `{database}` CHARACTER SET utf8mb4")
+            created = True
+            cursor.execute(f"USE `{database}`")
+            statements = [statement.strip() for statement in SCHEMA.read_text().split(";")
+                          if statement.strip().startswith("CREATE TABLE IF NOT EXISTS round1_")]
+            assert len(statements) == 2
+            for statement in statements:
                 cursor.execute(statement)
-    connection.close()
-
-    monkeypatch.setenv("MYSQL_DATABASE", TEST_DATABASE)
-    yield
+        for key in keys:
+            monkeypatch.setenv(f"MYSQL_{key}", str(settings[key.lower()]))
+        monkeypatch.setenv("MYSQL_DATABASE", database)
+        yield
+    finally:
+        try:
+            if created:
+                with connection.cursor() as cursor:
+                    cursor.execute(f"DROP DATABASE `{database}`")
+        finally:
+            connection.close()

@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { startGame, submitBallSize, submitSplit, submitBowl, ApiError } from "./api";
+import type { BowlResult, StartGameResponse, BallSizeStageResponse, SplitStageResponse } from "./types";
 
 describe("api", () => {
-  it("submits a degree aim and turn without the legacy position field", async () => {
-    const response = { aim: 76, turn: 2, points: 10 };
+  it("submits a start X coordinate in aim and turn without the legacy position field", async () => {
+    const response: BowlResult = { aim: 76, turn: 2, points: 10, fallen: [7, 10], pins_total: 12, stage: "playing" };
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => response });
     vi.stubGlobal("fetch", fetchMock);
     expect(await submitBowl("game-1", 76, 2)).toEqual(response);
@@ -17,10 +18,11 @@ describe("api", () => {
   });
 
   it("startGame posts to /round1/api/games and returns parsed JSON", async () => {
-    const mockResponse = {
+    const mockResponse: StartGameResponse = {
       id: "abc123",
+      number: 37,
       stage: "ball_size",
-      problem: { circumference: 68.6 },
+      problem: { question: "이 공의 둘레는 68.6cm입니다. 반지름은 몇 cm일까요?" },
     };
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
@@ -40,10 +42,11 @@ describe("api", () => {
   });
 
   it("submitBallSize posts a JSON body with the answer", async () => {
-    const mockResponse = {
+    const mockResponse: BallSizeStageResponse = {
       correct: false,
       explanation: "",
       attempts_used: 1,
+      points: 0,
       stage: "ball_size",
     };
     const fetchMock = vi.fn().mockResolvedValue({
@@ -64,10 +67,12 @@ describe("api", () => {
   });
 
   it("submitSplit posts a JSON body with the answer", async () => {
-    const mockResponse = {
+    const mockResponse: SplitStageResponse = {
       correct: true,
       explanation: "ok",
       attempts_used: 1,
+      points: 10,
+      outcome: "spare",
       stage: "finished",
     };
     const fetchMock = vi.fn().mockResolvedValue({

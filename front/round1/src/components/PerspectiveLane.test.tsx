@@ -6,51 +6,47 @@ import type { BowlResult } from '../types';
 
 const lane = { diameter: 20, startX: 53, arrowY: 24.8 };
 
-it.each([0, 0.000001, 1, 25, 45, 90, 135, 155, 179, 179.999999, 180])('clips the %i degree ray to finite lane coordinates', aim => {
+it.each([0, 1, 10, 25, 45, 53, 75, 90, 100, 104, 105])('projects the %i cm start to a finite straight lane path', aim => {
   const { container } = render(<PerspectiveLane {...lane} pins={[]} aim={aim} result={null} elapsed={0} />);
-  const path = container.querySelector('path')!.getAttribute('d')!;
+  const path = container.querySelector('.aim-projection path')!.getAttribute('d')!;
   expect(path).not.toMatch(/NaN|Infinity/);
   const [x, y, endX, endY] = path.match(/-?\d+(?:\.\d+)?/g)!.map(Number);
   expect([x, y, endX, endY].every(Number.isFinite)).toBe(true);
   expect(endX).toBeGreaterThanOrEqual(cmToPct(0, endY) - 1e-10);
   expect(endX).toBeLessThanOrEqual(cmToPct(105, endY) + 1e-10);
   expect(endY).toBeLessThanOrEqual(y);
-  if (aim < 90) expect(endX).toBeLessThan(x);
-  if (aim > 90) expect(endX).toBeGreaterThan(x);
-  if (aim === 90) expect(endX).toBeCloseTo(projectLane(53, 49.6).x);
-  if (aim <= 25 || aim >= 155) expect(container.querySelector('circle')).not.toBeInTheDocument();
-  else expect(container.querySelector('circle')).toBeInTheDocument();
-  if (aim === 0 || aim === 180) expect(endY).toBe(y);
+  expect(x).toBeCloseTo(projectLane(aim, 0).x);
+  expect(y).toBe(92);
+  expect(endX).toBeCloseTo(projectLane(aim, 140).x);
+  expect(endY).toBe(66);
+  expect(container.querySelector('.aim-projection circle')).not.toBeInTheDocument();
 });
 
-it.each([80, 90, 100])('extends aim %i along the same projected direction, not to the pins', aim => {
+it.each([25, 53, 80])('extends start X %i straight to the end of the lane', aim => {
   const { container } = render(<PerspectiveLane {...lane} pins={[]} aim={aim} result={null} elapsed={0} />);
-  const start = projectLane(53, 0), mark = projectLane(53 - 24.8 / Math.tan(aim * Math.PI / 180), 24.8), end = projectLane(53 - 49.6 / Math.tan(aim * Math.PI / 180), 49.6);
-  const coordinates = container.querySelector('path')!.getAttribute('d')!.match(/-?\d+(?:\.\d+)?/g)!.map(Number);
+  const start = projectLane(aim, 0), mark = projectLane(aim, 70), end = projectLane(aim, 140);
+  const coordinates = container.querySelector('.aim-projection path')!.getAttribute('d')!.match(/-?\d+(?:\.\d+)?/g)!.map(Number);
   [start.x, start.y, end.x, end.y].forEach((value, i) => expect(coordinates[i]).toBeCloseTo(value));
-  const circle = container.querySelector('circle')!;
-  expect(Number(circle.getAttribute('cx'))).toBeCloseTo(mark.x);
-  expect(Number(circle.getAttribute('cy'))).toBeCloseTo(mark.y);
-  expect(circle).toHaveAttribute('r', '1.3');
   expect((mark.x - start.x) * (end.y - start.y) - (mark.y - start.y) * (end.x - start.x)).toBeCloseTo(0);
   expect(end.y).toBeLessThan(mark.y);
-  expect(end.y).toBeGreaterThan(projectLane(53, 70).y);
+  expect(end.y).toBe(66);
 });
 
 
-it.each([11.25, 13.125, 15, 16.875, 18.75, 20.625, 22.5])('keeps the thin guide beneath a %icm ball at the physical arrow row', diameter => {
+it.each([11.25, 13.125, 15, 16.875, 18.75, 20.625, 22.5])('keeps the straight guide beneath a %icm ball', diameter => {
   const { container, rerender } = render(<PerspectiveLane {...lane} diameter={diameter} pins={[]} aim={90} result={null} elapsed={0} />);
   for (const aim of [80, 90, 100]) {
     rerender(<PerspectiveLane {...lane} diameter={diameter} pins={[]} aim={aim} result={null} elapsed={0} />);
     const ball = container.querySelector<HTMLElement>('.is-ball')!;
     const guide = container.querySelector<SVGSVGElement>('.aim-projection')!;
-    const endpoint = guide.querySelector('circle')!;
+    const coordinates = guide.querySelector('path')!.getAttribute('d')!.match(/-?\d+(?:\.\d+)?/g)!.map(Number);
     expect(guide.querySelectorAll('path')).toHaveLength(1);
     expect(guide.querySelector('.aim-head')).not.toBeInTheDocument();
     expect(Number(guide.style.zIndex)).toBeLessThan(Number(ball.style.zIndex));
-    const x = Number(endpoint.getAttribute('cx')), y = Number(endpoint.getAttribute('cy'));
-    expect(x).toBeCloseTo(projectLane(53 - 24.8 / Math.tan(aim * Math.PI / 180), 24.8).x);
-    expect(y).toBeCloseTo(projectLane(53 - 24.8 / Math.tan(aim * Math.PI / 180), 24.8).y);
+    const [, , x, y] = coordinates;
+    expect(x).toBeCloseTo(projectLane(aim, 140).x);
+    expect(y).toBeCloseTo(projectLane(aim, 140).y);
+    expect(parseFloat(ball.style.width)).toBeCloseTo(diameter * 76 / 105);
     for (const viewport of [320, 390, 1200]) {
       const width = Math.min(viewport - 40, 640), height = width * 896 / 1200;
       const ballWidth = parseFloat(ball.style.width) / 100 * width;
@@ -61,7 +57,7 @@ it.each([11.25, 13.125, 15, 16.875, 18.75, 20.625, 22.5])('keeps the thin guide 
       // The ball intentionally occludes the guide; never displace the physical target.
       if (overlaps) expect(Number(guide.style.zIndex)).toBeLessThan(Number(ball.style.zIndex));
       expect(y / 100 * height + 2.5 / 100 * height).toBeLessThan(height - 20);
-      // Include the original circle radius and its .5-unit border.
+      // Keep the end of the guide inside the viewport.
       expect((x - 1.3 - .25) / 100 * width).toBeGreaterThan(0);
       expect((x + 1.3 + .25) / 100 * width).toBeLessThan(width);
     }
@@ -98,7 +94,7 @@ it.each([280, 320, 390, 430, 640, 1200])('keeps the full rack readable and insid
     const row = pins.filter(pin => pin.y === y);
     for (let i = 1; i < row.length; i++) {
       const left = projectLane(row[i - 1].x, y), right = projectLane(row[i].x, y);
-      expect((right.x - left.x - 12 * .6823548 * left.scale) / 100 * width).toBeGreaterThan(7);
+      expect((right.x - left.x - 12 * left.scale) / 100 * width).toBeGreaterThan(5);
     }
   }
 });
@@ -110,40 +106,39 @@ it.each([7, 8, 9, 10])('keeps spare %i at the same readable size and centre as t
   const point = projectLane(pin.x, pin.y);
   expect(parseFloat(body.style.left)).toBeCloseTo(point.x);
   expect(parseFloat(body.style.top)).toBeCloseTo(point.y);
-  expect(parseFloat(body.style.width)).toBeCloseTo(12 * .6823548 * point.scale);
+  expect(parseFloat(body.style.width)).toBeCloseTo(12 * point.scale);
   expect(container.querySelector('.is-pin span')).not.toBeInTheDocument();
 });
 
 it('omits decorative arrows and pin badges while retaining accessible pin names and aiming', () => {
   const { container } = render(<PerspectiveLane {...lane} pins={[{ id: 7, x: 23, y: 124 }]} aim={76} result={null} elapsed={0} />);
-  expect(screen.getByAltText('7번 핀, 중심 (23, 124)cm')).toBeInTheDocument();
+  expect(screen.getByAltText('7번 우유곽 핀, 중심 (23, 124)cm')).toBeInTheDocument();
   expect(container.querySelector('.is-pin span')).not.toBeInTheDocument();
   expect(screen.queryByText('7')).not.toBeInTheDocument();
   expect(container.querySelector('.lane-arrow')).not.toBeInTheDocument();
-  expect(screen.getByText('화살표 줄')).toBeInTheDocument();
+  expect(screen.getByLabelText('바닥 X Y 좌표축과 10cm 격자')).toBeInTheDocument();
   expect(container.querySelector('.aim-projection path')).toBeInTheDocument();
-  expect(container.querySelector('.aim-projection circle')).toBeInTheDocument();
+  expect(container.querySelector('.aim-projection circle')).not.toBeInTheDocument();
 });
 
 it('grounds every pin in the illustrated floor perspective and pivots at its base', () => {
   const pins = [23, 43, 63, 83].map((x, i) => ({ id: i + 7, x, y: 124 }));
   render(<PerspectiveLane {...lane} pins={pins} aim={90} result={null} elapsed={0} />);
   for (const pin of pins) {
-    const image = screen.getByAltText(`${pin.id}번 핀, 중심 (${pin.x}, 124)cm`);
+    const image = screen.getByAltText(`${pin.id}번 우유곽 핀, 중심 (${pin.x}, 124)cm`);
     const body = image.parentElement!;
     const top = parseFloat(body.style.top);
     expect(top).toBeCloseTo(67.072165);
     expect(parseFloat(body.style.left)).toBeCloseTo(cmToPct(pin.x, top));
     expect(image).toHaveStyle({ transformOrigin: '50% 100%' });
-    expect(parseFloat(body.style.width)).toBeCloseTo(12 * .6823548 * 76 / (1 + 124 / 70) / 105);
+    expect(parseFloat(body.style.width)).toBeCloseTo(12 * 76 / (1 + 124 / 70) / 105);
   }
 });
 
-it('projects the preview from server coordinates and removes it during replay', () => {
+it('projects the preview from the selected X rather than legacy metadata and removes it during replay', () => {
   const props = { diameter: 20, startX: 51, arrowY: 31, pins: [], aim: 90, elapsed: 0 };
   const { container, rerender } = render(<PerspectiveLane {...props} result={null} />);
-  const top = 53 + 39 / (1 + 62 / 70);
-  expect(container.querySelector('.aim-projection path')).toHaveAttribute('d', `M${cmToPct(51, 92)} 92 L${projectLane(51, 62).x} ${top}`);
+  expect(container.querySelector('.aim-projection path')).toHaveAttribute('d', `M${cmToPct(90, 92)} 92L${cmToPct(90, 66)} 66`);
   rerender(<PerspectiveLane {...props} result={{ aim: 90, turn: 1, fallen: [], points: 0, pins_total: 0, stage: 'playing' }} />);
   expect(container.querySelector('.aim-projection')).not.toBeInTheDocument();
 });
@@ -170,8 +165,8 @@ it('keeps distant pins smaller and replays impact only at its recorded time', ()
       { t: 1, bodies: pins.map(pin => ({ ...pin, tilt: pin.id === 1 ? 1 : 0, angle: 0 })) },
     ] };
   const { rerender } = render(<PerspectiveLane {...lane} pins={pins} aim={90} result={result} elapsed={0} />);
-  const near = screen.getByAltText('1번 핀, 중심 (53, 70)cm');
-  const far = screen.getByAltText('2번 핀, 중심 (43, 124)cm');
+  const near = screen.getByAltText('1번 우유곽 핀, 중심 (53, 70)cm');
+  const far = screen.getByAltText('2번 우유곽 핀, 중심 (43, 124)cm');
   expect(parseFloat(near.parentElement!.style.width)).toBeGreaterThan(parseFloat(far.parentElement!.style.width));
   expect(near.style.transform).toContain('rotate(0deg)');
   rerender(<PerspectiveLane {...lane} pins={pins} aim={90} result={result} elapsed={1} />);
@@ -179,14 +174,13 @@ it('keeps distant pins smaller and replays impact only at its recorded time', ()
   expect(far.style.transform).toContain('rotate(0deg)');
 });
 
-it('starts the ball at the centre and extends the guide twice as far while retaining the physical arrow marker', () => {
+it('starts the ball at the selected X and extends its guide through the lane', () => {
   const { container } = render(<PerspectiveLane {...lane} pins={[]} aim={90} result={null} elapsed={0} />);
-  const arrowTop = 53 + 39 / (1 + 49.6 / 70);
 
   expect(screen.queryByTestId('lane-arrow')).not.toBeInTheDocument();
-  expect(screen.getByAltText('볼링공').parentElement).toHaveStyle({ left: `${cmToPct(53, 92)}%`, top: '92%' });
+  expect(screen.getByAltText('볼링공').parentElement).toHaveStyle({ left: `${cmToPct(90, 92)}%`, top: '92%' });
   expect(container.querySelector('.aim-projection path')).toHaveAttribute(
-    'd', `M${cmToPct(53, 92)} 92 L${cmToPct(53, arrowTop)} ${arrowTop}`
+    'd', `M${cmToPct(90, 92)} 92L${cmToPct(90, 66)} 66`
   );
 });
 

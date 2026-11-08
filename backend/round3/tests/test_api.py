@@ -19,16 +19,20 @@ from app.physics import ROUNDS, evaluate
 @pytest.fixture
 def client():
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    Base.metadata.create_all(engine)
-    sessions = sessionmaker(engine)
-    def override():
-        with sessions() as session:
-            yield session
-    app.dependency_overrides[get_db] = override
-    with TestClient(app) as client:
-        yield client, sessions
-    app.dependency_overrides.clear()
-    engine.dispose()
+    previous_overrides = app.dependency_overrides.copy()
+    try:
+        Base.metadata.create_all(engine)
+        sessions = sessionmaker(engine)
+        def override():
+            with sessions() as session:
+                yield session
+        app.dependency_overrides[get_db] = override
+        with TestClient(app) as client:
+            yield client, sessions
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(previous_overrides)
+        engine.dispose()
 
 
 def perfect_shots():

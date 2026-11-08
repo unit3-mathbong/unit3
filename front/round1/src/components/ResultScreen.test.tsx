@@ -24,7 +24,7 @@ const result: SplitStageResponse = {
 };
 
 describe("ResultScreen", () => {
-  it("shows the visitor number, score out of six, stage points and time", () => {
+  it("shows the visitor number, score out of forty, stage points and time", () => {
     render(<ResultScreen result={result} number={37} gameId="private-bowling-id" onRestart={vi.fn()} />);
 
     expect(screen.getByText("방문객 #37")).toBeInTheDocument();

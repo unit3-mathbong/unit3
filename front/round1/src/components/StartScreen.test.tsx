@@ -4,13 +4,12 @@ import userEvent from "@testing-library/user-event";
 import { StartScreen } from "./StartScreen";
 
 describe("StartScreen", () => {
-  it("explains the centre start, arrows and spares before the game", () => {
+  it("explains start position, three throws and the 40 point total", () => {
     render(<StartScreen onStart={vi.fn()} loading={false} />);
-    expect(screen.getByText("② 가운데에서 화살표 보고 굴리기")).toBeInTheDocument();
-    expect(screen.getByText("③ 풀 랙 또는 스플릿으로 3번 투구")).toBeInTheDocument();
-    expect(screen.getByText(/핀 2~4개의 스플릿 배치가 한 게임 안에서 중복 없이/)).toBeInTheDocument();
-    expect(screen.getByText(/10 × 쓰러뜨린 핀 수 ÷ 배치된 핀 수로 계산하고 소수점은 버려요/)).toBeInTheDocument();
-    expect(screen.queryByText(/공 중심을 1cm씩 움직이세요/)).not.toBeInTheDocument();
+    expect(screen.getByText("① 공의 반지름 구하기")).toBeInTheDocument();
+    expect(screen.getByText("② 공의 출발 위치 정하기")).toBeInTheDocument();
+    expect(screen.getByText("③ 10핀 도전 후 특별 배치 2번")).toBeInTheDocument();
+    expect(screen.getByText("공 크기를 맞추면 10점 + 3번 투구 각 최대 10점 = 총 40점이에요.")).toBeInTheDocument();
   });
   it("calls onStart when the button is clicked", async () => {
     const user = userEvent.setup();
