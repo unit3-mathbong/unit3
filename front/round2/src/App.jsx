@@ -57,12 +57,15 @@ function TutorialVideo({ onFinish }) {
 
 // Coordinates share the background's 1200:896 aspect ratio (520:388.27).
 const FIELD_HEIGHT = 520 * 896 / 1200;
-const FIELD = {
-  start: { x: 197, y: 364 },
-  end: { x: 407, y: 147 },
-  runner: { x: 34, y: 168 },
-  corner: { x: 197, y: 147 },
-};
+// 길이가 아니라 가로:세로 비율로 세로 길이를 정한다. 1:1 → 1:2면 2배가 아니라 1.7배,
+// 1:2보다 극단적인 비율은 덜 늘린다.
+const RATIO_POWER = Math.log(1.5) / Math.log(2), FAR_POWER = .2;
+function legScale(a, b) {
+  const L = Math.abs(Math.log(b / a)), near = Math.min(L, Math.LN2);
+  return Math.exp(Math.sign(b - a) * (RATIO_POWER * near + FAR_POWER * (L - near)));
+}
+// 가장 세로로 긴 문제(9:40)일 때 나는 원래 그림의 자리에 선다. 다른 문제는 주자 쪽으로 다가온다.
+const MAX_LEG = legScale(9, 40);
 const depthScale = (y) => .55 + .55 * Math.max(0, Math.min(1, (y - 145) / 220));
 const pinStyle = ({ x, y }) => ({
   left: `${x / 520 * 100}%`, top: `${y / FIELD_HEIGHT * 100}%`,
@@ -158,17 +161,20 @@ function FieldMap({ problem, solved, flight, success, seed, round, clockStart })
     return () => cancelAnimationFrame(frame);
   }, [clockStart]);
   const [topView, setTopView] = useState(false);
-  const unit = Math.min(290 / problem.a, 220 / problem.b);
+  const reach = legScale(problem.a, problem.b) / MAX_LEG;
   // Both views use the same ground coordinates: me=(0,0), runner=(0,b), friend=(a,b).
+  // 주자·친구는 늘 같은 자리에 있고, 나만 비율에 따라 주자 쪽으로 다가오거나 멀어진다.
   const project = (x, y) => {
-    if (topView) return {x: 100 + x * unit, y: 330 - y * unit};
-    const depth = y / problem.b;
-    const scale = 1 / (1 + .6 * depth);
-    return {x: 197 - 163 * depth + x / problem.a * 373 * 1.6 * scale, y: 364 - 196 * depth};
+    const near = (1 - y / problem.b) * reach; // 주자·친구 줄 = 0, 원래 나 자리 = 1
+    if (topView) return {x: 100 + x / problem.a * 110, y: 110 + near * 220};
+    return {x: 34 + 163 * near + x / problem.a * 373 * 1.6 / (1 + .6 * (1 - near)), y: 168 + 196 * near};
   };
   const start = project(0, 0), runner = project(0, problem.b), end = project(problem.a, problem.b);
   const corner = runner;
-  const square = [project(0, problem.b - problem.b * .08), project(problem.a * .08, problem.b - problem.b * .08), project(problem.a * .08, problem.b)];
+  // 직각 표시는 변 길이와 상관없이 화면에서 같은 크기로 그린다.
+  const legLength = Math.hypot(start.x - corner.x, start.y - corner.y);
+  const down = {x: (start.x - corner.x) / legLength * 18, y: (start.y - corner.y) / legLength * 18};
+  const square = [{x: corner.x + down.x, y: corner.y + down.y}, {x: corner.x + down.x + 18, y: corner.y + down.y}, {x: corner.x + 18, y: corner.y}];
   const playerStyle = point => topView ? {...pinStyle(point), transform: 'translate(-50%, -100%) scale(.65)'} : pinStyle(point);
   const ratio = flight ? Math.min(1.35, flight.distance / problem.answer) : 0;
   const landing = { x: start.x + (end.x - start.x) * ratio, y: start.y + (end.y - start.y) * ratio };
