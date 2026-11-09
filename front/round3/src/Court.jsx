@@ -15,7 +15,7 @@ function draw(ctx, { level, a, b, valid, ball, contacts = [], history, grid, def
   const line = (x, y, xx, yy, color, width = 1) => {
     ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(xx, yy); ctx.stroke();
   };
-  const text = (value, x, y, color = '#34596b', size = 12) => {
+  const text = (value, x, y, color = '#fffbea', size = 12) => {
     ctx.fillStyle = color; ctx.font = `600 ${size}px monospace`; ctx.fillText(value, x, y);
   };
   ctx.clearRect(0, 0, 960, 500);
@@ -153,7 +153,7 @@ function draw(ctx, { level, a, b, valid, ball, contacts = [], history, grid, def
        line(cx+side*w*.4,feet-h*.83,cx+side*w*.4,top+3,'#dba67c',7);
      }
      text(String(index+11),cx-9,feet-h*.49,'#fffbea',16);
-     text(`수비 ${index+1}`,cx-25,top-12,'#193d57',12);
+     text(`수비 ${index+1}`,cx-25,top-12,'#fffbea',12);
      ctx.restore();
    }
    const hx = X(level.x), hy = Y(level.y);
@@ -162,14 +162,14 @@ function draw(ctx, { level, a, b, valid, ball, contacts = [], history, grid, def
    rect(hx + 45, hy - 66, 8, oy - hy + 66, '#215876'); rect(hx + 32, Y(level.y + 75 / scale), 12, 86 * verticalScale / scale, '#f5f7e9'); rect(hx + 35, hy - 36, 5, 30, '#256da4');
    const sway = (ball?.net || 0) * 12, stretch = Math.abs(ball?.net || 0) * 14;
    for (let i = 0; i < 5; i++) line(hx + level.rim * scale * (-1 + i / 2), hy, hx - 17 + i * 8.5 + sway, hy + 35 + stretch, '#f8fff2', 2);
-   line(hx - 22 + sway / 2, hy + 17 + stretch / 2, hx + 22 + sway / 2, hy + 17 + stretch / 2, '#f8fff2', 2); text(`TARGET (${level.x}, ${level.y})`, hx - 86, hy - 91, '#164d6b', 12);
+   line(hx - 22 + sway / 2, hy + 17 + stretch / 2, hx + 22 + sway / 2, hy + 17 + stretch / 2, '#f8fff2', 2); text(`TARGET (${level.x}, ${level.y})`, hx - 86, hy - 91, '#fffbea', 12);
    // Place the foreground athlete so the fully extended release hand meets
    // the court's (0, 2) release point, without changing the shot equation.
    ctx.save();ctx.translate(45,148);ctx.scale(.7,.7);
    const localHand = drawShooter(ctx, ball?.shotTime ?? -1, radius * scale / .7);
    ctx.restore();
    const hand = {x:45+localHand.x*.7,y:148+localHand.y*.7};
-   text('(0, 2)',56,Y(2)-30,'#28526a',12);
+   text('(0, 2)',56,Y(2)-30,'#fffbea',12);
    const pos = ball || { x: 0, y: 2 };
    const held = !ball || ball.held;
    ctx.save(); ctx.translate(held?hand.x:X(pos.x), held?hand.y:Y(pos.y)); ctx.rotate(pos.x * 2); ctx.fillStyle = '#e99c43'; ctx.strokeStyle = '#754c28'; ctx.lineWidth = 1.8;

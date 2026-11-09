@@ -6,3 +6,4 @@ body .aim-error{grid-column:1/-1;margin:0;padding:12px;border:2px solid #ad3833;
 .round-advance{position:sticky;bottom:12px;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px;padding:12px 16px;background:#fff1b8;border:3px solid #193d57;box-shadow:4px 4px #193d57;color:#193d57}
 .round-advance .next-round{width:auto;min-height:48px;padding:12px 24px;background:#236d4d;color:#fff;font-size:17px;border:2px solid #193d57}
 @media(max-width:580px){.round-advance{flex-wrap:wrap;bottom:8px}.round-advance .next-round{width:100%}}
+.result-page{min-height:100dvh;display:grid;place-items:center}.result-page .result{width:100%;text-align:center}.result-page .result-score{justify-content:center}.result-page .result>p:not(.eyebrow){font-size:16px}

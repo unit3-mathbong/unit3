@@ -1,8 +1,10 @@
 
-import { explain } from './guide.js?v=danpoong-4';
+import { explain } from './guide.js?v=danpoong-5';
 import * as buddy from './buddy.js?v=danpoong-4';
 
 const names = ['볼링', '야구', '농구'];
+const maxScores = [40, 30, 1050];
+const formatDuration = ms => { const seconds = Math.floor(ms / 1000); return `${Math.floor(seconds / 60)}분 ${seconds % 60}초`; };
 const game = document.querySelector('#game');
 const next = document.querySelector('#next');
 const status = document.querySelector('#status');
@@ -57,22 +59,22 @@ async function show() {
     game.hidden = true;
     game.src = 'about:blank';
     welcome.hidden = true;
-    registrationScreen.hidden = false;
-    rankingScreen.hidden = false;
-    await loadRankings();
-    document.querySelector('#final-scores').textContent = session.results.map(r => `${names[r.round_no - 1]} ${r.score}점`).join(' · ');
-    document.querySelector('#registration-form').hidden = Boolean(session.registration);
-    document.querySelector('#finish-home').hidden = !session.registration;
-    document.querySelector('#registration-status').textContent = session.registration ? `${session.registration.nickname}님의 랭킹이 등록되었습니다.` : '이름을 한 번 등록하면 세 라운드 결과가 함께 기록됩니다.';
-    welcome.querySelector('h1').textContent = '3라운드 완주!';
-    welcome.querySelectorAll('p')[0].textContent = session.results.map(r => `${names[r.round_no - 1]} ${r.score}점`).join(' · ');
-    welcome.querySelectorAll('p')[1].textContent = '각 게임의 원래 점수 기준으로 기록했습니다.';
-    start.textContent = '메인으로 나가기';
+    // 등록 전에는 최종 점수와 이름 입력만, 등록 후에는 명예의 전당만 보여준다.
+    registrationScreen.hidden = Boolean(session.registration);
+    rankingScreen.hidden = !session.registration;
     document.querySelector('#progress').textContent = '전체 라운드 완료';
+    if (session.registration) {
+      await loadRankings();
+      rankingScreen.scrollIntoView({block:'start'});
+      return;
+    }
+    document.querySelector('#final-scores').textContent = session.results.map(r => `${names[r.round_no - 1]} ${r.score} / ${maxScores[r.round_no - 1]}`).join(' · ');
+    document.querySelector('#final-total').textContent = session.summary ? `환산 ${Number(session.summary.total).toFixed(2)} / 300 · ${formatDuration(Number(session.summary.duration_ms))}` : '';
+    document.querySelector('#registration-status').textContent = '';
     if (enteringResults) {
       await explain('finish');
       registrationScreen.scrollIntoView({block:'start'});
-      document.querySelector(session.registration ? '#finish-home' : '#final-nickname').focus({preventScroll:true});
+      document.querySelector('#final-nickname').focus({preventScroll:true});
     }
     return;
   }
@@ -186,7 +188,7 @@ async function loadRankings() {
     const { entries } = await api('/rankings');
     entries.forEach((entry, i) => {
       const row = document.createElement('tr');
-      for (const value of [i + 1, entry.nickname, entry.bowling, entry.baseball, entry.basketball, Number(entry.total).toFixed(2), `${(Number(entry.duration_ms) / 1000).toFixed(3)}초`]) {
+      for (const value of [i + 1, entry.nickname, entry.bowling, entry.baseball, entry.basketball, Number(entry.total).toFixed(2), `${Math.floor(Number(entry.duration_ms) / 60000)}분 ${(Number(entry.duration_ms) % 60000 / 1000).toFixed(3)}초`]) {
         const cell = document.createElement('td');
         cell.textContent = value;
         row.append(cell);
@@ -200,7 +202,6 @@ async function loadRankings() {
 rankingButton.onclick = () => { welcome.hidden = true; rankingScreen.hidden = false; loadRankings(); };
 document.querySelector('#ranking-retry').onclick = loadRankings;
 document.querySelector('#ranking-home').onclick = goHome;
-document.querySelector('#finish-home').onclick = goHome;
 document.querySelector('#registration-form').onsubmit = async event => {
   event.preventDefault();
   const button = document.querySelector('#register-submit');

@@ -44,23 +44,26 @@ class Result(BaseModel):
 install(app, connect)
 
 
-@app.get('/api/rankings')
-def rankings():
-    with connect() as db, db.cursor() as cursor:
-        cursor.execute('''
-            SELECT g.nickname, ROUND(r1.score * 40 / CASE WHEN EXISTS (
-                       SELECT 1 FROM round1_attempts a WHERE a.game_id=r1.record_id AND a.problem_code='BOWL40'
-                   ) THEN 40 ELSE 6 END, 2) AS bowling, baseball.score * 10 AS baseball,
-                   r3.score AS basketball, s.finished_at,
-                   GREATEST(0, TIMESTAMPDIFF(MICROSECOND, s.started_at, s.finished_at) DIV 1000) AS duration_ms,
-                   ROUND((r1.score / CASE WHEN EXISTS (
-                       SELECT 1 FROM round1_attempts a WHERE a.game_id=r1.record_id AND a.problem_code='BOWL40'
-                   ) THEN 40 ELSE 6 END + baseball.score / 3 + r3.score / 1050) * 100, 2) AS total
-            FROM game_sessions s
+# Shared by the ranking table and the final screen so both use one 300-point scale.
+BOWLING_MAX = """CASE WHEN EXISTS (
+    SELECT 1 FROM round1_attempts a WHERE a.game_id=r1.record_id AND a.problem_code='BOWL40'
+) THEN 40 ELSE 6 END"""
+TOTAL = f'ROUND((r1.score / {BOWLING_MAX} + baseball.score / 3 + r3.score / 1050) * 100, 2)'
+DURATION_MS = 'GREATEST(0, TIMESTAMPDIFF(MICROSECOND, s.started_at, s.finished_at) DIV 1000)'
+FINISHED_JOINS = """FROM game_sessions s
             JOIN session_results r1 ON r1.session_id=s.id AND r1.round_no=1
             JOIN session_results r2 ON r2.session_id=s.id AND r2.round_no=2
             JOIN round2_rankings baseball ON baseball.id=r2.record_id
-            JOIN session_results r3 ON r3.session_id=s.id AND r3.round_no=3
+            JOIN session_results r3 ON r3.session_id=s.id AND r3.round_no=3"""
+
+
+@app.get('/api/rankings')
+def rankings():
+    with connect() as db, db.cursor() as cursor:
+        cursor.execute(f'''
+            SELECT g.nickname, ROUND(r1.score * 40 / {BOWLING_MAX}, 2) AS bowling, baseball.score * 10 AS baseball,
+                   r3.score AS basketball, s.finished_at, {DURATION_MS} AS duration_ms, {TOTAL} AS total
+            {FINISHED_JOINS}
             JOIN tournament_registrations g ON g.session_id=s.id
             WHERE s.next_round=4 AND s.finished_at IS NOT NULL
             ORDER BY total DESC, duration_ms ASC,
@@ -116,6 +119,9 @@ def session(session_id: str):
         result['results'] = cursor.fetchall()
         cursor.execute('SELECT nickname FROM tournament_registrations WHERE session_id=%s', (session_id,))
         result['registration'] = cursor.fetchone()
+        cursor.execute(f'SELECT {TOTAL} AS total, {DURATION_MS} AS duration_ms {FINISHED_JOINS} '
+                       'WHERE s.id=%s AND s.next_round=4 AND s.finished_at IS NOT NULL', (session_id,))
+        result['summary'] = cursor.fetchone()
         return result
 
 
