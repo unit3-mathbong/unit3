@@ -179,6 +179,10 @@ function FieldMap({ problem, solved, flight, success, seed, round, clockStart })
   const ratio = flight ? Math.min(1.35, flight.distance / problem.answer) : 0;
   const landing = { x: start.x + (end.x - start.x) * ratio, y: start.y + (end.y - start.y) * ratio };
   const diagonal = solved ? `${problem.answer} m` : '? m';
+  // 채점과 같은 collision으로 송구 신호를 정한다. 입력값이 아니라 정답 거리로 계산해 정답을 떠볼 수 없게 한다.
+  const hitAt = ms => collision(seed, round, ms, problem.answer, problem.answer);
+  // ponytail: 250ms = 반응 여유값. 너무 쉽거나 어려우면 이 숫자만 조정.
+  const signal = flight || solved ? '' : hitAt(clock * 1000) ? ' signal-wait' : hitAt(clock * 1000 + 250) ? ' signal-soon' : ' signal-go';
   return <section className={`field-map clean-field${topView ? ' top-view' : ''}`} aria-label="송구 거리를 찾는 야구장 지도">
     <div className="map-topline"><span>{topView ? 'PLAN VIEW' : 'LIVE FIELD'}</span><b>{flight && !solved ? '송구 중! 1루수에게 닿을까요?' : solved ? success ? 'OUT! 정확한 송구로 수비 성공!' : 'SAFE! 다음 수비를 준비해요' : '주자가 달려오기 전, 송구 작전을 세워요'}</b></div>
     <button className="baseball-view-toggle" aria-pressed={topView} disabled={flight !== null && !solved} onClick={() => setTopView(value => !value)}>{topView ? '기본으로 보기' : '평면으로 보기'}</button>
@@ -186,7 +190,7 @@ function FieldMap({ problem, solved, flight, success, seed, round, clockStart })
       <svg className="route-map" viewBox={`0 0 520 ${FIELD_HEIGHT}`} role="img" aria-label={`가로 ${problem.a} m, 세로 ${problem.b} m인 직각삼각형. 대각선 송구 거리는 ${solved ? `${problem.answer} m` : '아직 모릅니다'}.`}>
         <path className="route-line route-horizontal" d={`M${corner.x} ${corner.y} L${end.x} ${end.y}`} />
         <path className="route-line route-vertical" d={`M${start.x} ${start.y} L${corner.x} ${corner.y}`} />
-        <path className={`route-line route-diagonal ${solved ? 'is-solved' : ''}`} d={`M${start.x} ${start.y} L${end.x} ${end.y}`} />
+        <path className={`route-line route-diagonal${solved ? ' is-solved' : ''}${signal}`} d={`M${start.x} ${start.y} L${end.x} ${end.y}`} />
         <path d={`M${square[0].x} ${square[0].y}L${square[1].x} ${square[1].y}L${square[2].x} ${square[2].y}`} fill="none" stroke="#193d57" strokeWidth="2" />
         <text className="route-label label-horizontal" x={(corner.x + end.x) / 2} y={corner.y - 14}>가로 {problem.a} m</text>
         <text className="route-label label-vertical" x={(start.x + runner.x) / 2 - 10} y={(start.y + runner.y) / 2} textAnchor="end">세로 {problem.b} m</text>
