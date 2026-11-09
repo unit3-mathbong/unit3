@@ -13,6 +13,14 @@ import { LINES } from './buddy-lines.js';
 
 const first = () => 0;
 
+test('moving pets use their side walking pose during game cues', () => {
+  for (const mood of ['aim', 'last', 'watch', 'cheer', 'perfect', 'fail']) {
+    assert.equal(poseFor(mood, 0, 'enter', true), 'walk');
+  }
+  assert.equal(poseFor('last', 0, 'roam', false), 'last');
+  assert.equal(poseFor('held', 0, 'roam', true), 'held');
+});
+
 test('쿨다운 안에서는 평범한 기분이 입을 다문다', () => {
   const state = { lastLine: '', lastSpokenAt: 1000 };
   assert.equal(pickLine(['가', '나'], state, 1000 + SPEAK_COOLDOWN - 1, 'aim', first), null);

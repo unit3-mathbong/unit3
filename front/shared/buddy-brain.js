@@ -114,6 +114,8 @@ export function walkDuration(distancePx) {
  *  walking을 안 주면 서 있는 것으로 본다. */
 export function poseFor(mood, idleMs, patrolPhase, walking = false) {
   if (mood === 'held' || mood === 'thrown' || mood === 'dizzy' || mood === 'pet') return mood;
+  // Returning from outside the screen must walk, even during a last-round cue.
+  if (walking) return 'walk';
   if (mood === 'watch') return 'watch';
   if (mood === 'cheer') return 'cheer';
   if (mood === 'perfect') return 'spin';

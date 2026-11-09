@@ -23,6 +23,11 @@ const SPRITES = {
   sport2: { src: '/단풍이 야구.png',   size: [1024, 1024], box: [277, 102, 611, 902] },
   sport3: { src: '/단풍이 농구.png',   size: [1024, 1024], box: [307, 117, 558, 885] },
 };
+// Load both poses before switching so a newly sized crop never shows the old pose.
+for (const sprite of Object.values(SPRITES)) {
+  const preload = new Image();
+  preload.src = encodeURI(sprite.src);
+}
 // 'sport'는 라운드 복장(볼링·야구·농구)으로 풀린다. 걷기 포즈는 옆모습뿐이라 side를 쓴다.
 const POSE_SPRITE = {
   walk: 'side', watch: 'side', held: 'side', thrown: 'side', dizzy: 'side', fail: 'side', yawn: 'side',
