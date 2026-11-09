@@ -77,7 +77,7 @@ def simulate(aim: int, diameter: float, standing: list[int] | None = None) -> di
     # Equal drag on both velocity components preserves the aim slope until impact.
     bodies = [dict(id=0, x=float(aim), y=0., vx=0., vy=105., r=diameter * BALL_COLLISION_SCALE / 2,
                    mass=6., fallen=False, tilt=0., angle=0.)]
-    bodies += [dict(**pin, vx=0., vy=0., r=6., mass=1.6, fallen=False, tilt=0., angle=0., omega=0.)
+    bodies += [dict(**pin, vx=0., vy=0., r=6., mass=1.2, fallen=False, tilt=0., angle=0., omega=0.)
                for pin in PINS if pin['id'] in standing]
     frames = []
     contacts = []
@@ -96,7 +96,7 @@ def simulate(aim: int, diameter: float, standing: list[int] | None = None) -> di
             else:
                 # Coulomb friction brings pins to rest instead of letting them drift forever.
                 speed = math.hypot(body['vx'], body['vy'])
-                friction = 65. if body['tilt'] >= .95 else 28.
+                friction = 65. if body['tilt'] >= .95 else 22.
                 drag = max(0., 1 - friction * dt / speed) if speed else 0.
                 if body['fallen'] and body['tilt'] < 1:
                     theta = body['tilt'] * math.pi / 2

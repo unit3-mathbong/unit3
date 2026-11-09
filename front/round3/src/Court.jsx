@@ -242,18 +242,5 @@ export default function Court(props) {
      animation=requestAnimationFrame(frame);
      return () => cancelAnimationFrame(animation);
    }, []);
-  // Tap or drag anywhere on the court to move the vertex; CSS object-fit may letterbox the canvas.
-  function aimAt(event) {
-    const box = event.currentTarget.getBoundingClientRect();
-    const fit = Math.min(box.width / 960, box.height / 500);
-    const x = (event.clientX - box.left - (box.width - 960 * fit) / 2) / fit;
-    const y = (event.clientY - box.top - (box.height - 500 * fit) / 2) / fit;
-    props.onAim((x - ox) / scale, (oy - y) / verticalScale);
-  }
-  const drag = props.onAim ? {
-    style: { touchAction: 'none', cursor: 'grab' },
-    onPointerDown: event => { event.currentTarget.setPointerCapture(event.pointerId); aimAt(event); },
-    onPointerMove: event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) aimAt(event); },
-  } : {};
-  return <canvas ref={ref} {...drag} width="480" height="250" aria-label={`학교 체육관 옆면. 골대 (${props.level.x}, ${props.level.y}), 출발점 (0, 2). 점선은 예상 궤적입니다.`} />;
+  return <canvas ref={ref} width="480" height="250" aria-label={`학교 체육관 옆면. 골대 (${props.level.x}, ${props.level.y}), 출발점 (0, 2). 점선은 예상 궤적입니다.`} />;
 }

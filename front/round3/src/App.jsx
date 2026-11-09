@@ -162,7 +162,7 @@ export default function App() {
     finally { setSaving(false); saveLock.current = false; }
   }
 
-  if (!started) return <main className="guide-screen basketball-guide"><div className="guide-stage"><h1>체육관 농구</h1><section className="game-guide"><h2>* 체육관 농구 규칙 *</h2><p><b>① p · q 입력</b><br />p는 좌우 위치, q는 최고 높이예요.</p><p><b>② 수비수 위 · 천장 아래로 조준</b><br />코트를 터치해도 꼭짓점이 옮겨져요.</p><p><b>③ 슛! 구간마다 기회 3번</b><br />빨리 넣을수록 점수가 높아요.</p></section><button className="primary" onClick={() => setStarted(true)}>이해했어요 · 농구 시작 →</button></div></main>;
+  if (!started) return <main className="guide-screen basketball-guide"><div className="guide-stage"><h1>체육관 농구</h1><section className="game-guide"><h2>* 체육관 농구 규칙 *</h2><p><b>① p · q 입력</b><br />p는 좌우 위치, q는 최고 높이예요.</p><p><b>② 수비수 위 · 천장 아래로 조준</b><br />입력값이나 슬라이더로 꼭짓점을 조절해요.</p><p><b>③ 슛! 구간마다 기회 3번</b><br />빨리 넣을수록 점수가 높아요.</p></section><button className="primary" onClick={() => setStarted(true)}>이해했어요 · 농구 시작 →</button></div></main>;
 
   return <div className="gym-shell">
     <header className="game-toolbar"><div><span className="eyebrow">BASKETBALL CHALLENGE</span><h1>포물선 코트</h1></div><nav aria-label="게임 메뉴"><button onClick={() => setPanel('help')}>조작 방법 ?</button></nav></header>
