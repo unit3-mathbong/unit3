@@ -1,5 +1,5 @@
 
-import { explain } from './guide.js?v=danpoong-5';
+import { explain } from './guide.js?v=danpoong-8';
 import * as buddy from './buddy.js?v=danpoong-4';
 
 const names = ['볼링', '야구', '농구'];
