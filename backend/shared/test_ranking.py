@@ -17,14 +17,16 @@ def test_bowling_scale_handles_legacy_and_current_records(score, ball_points, ma
     with sqlite3.connect(':memory:') as db:
         db.executescript('''
             CREATE TABLE session_results (record_id INTEGER, score INTEGER);
-            CREATE TABLE round1_games (id INTEGER, ball_points INTEGER);
+            CREATE TABLE round1_games (id INTEGER, ball_points INTEGER, scoring_version TEXT);
             CREATE TABLE round1_attempts (game_id INTEGER, problem_code TEXT);
         ''')
         db.execute('INSERT INTO session_results VALUES (1, ?)', (score,))
-        db.execute('INSERT INTO round1_games VALUES (1, ?)', (ball_points,))
+        db.execute('INSERT INTO round1_games VALUES (1, ?, ?)',
+                   (ball_points, 'bowl40_v1' if ball_points == 10 else None))
         if marker:
             db.execute("INSERT INTO round1_attempts VALUES (1, 'BOWL40')")
-        actual = db.execute(f'SELECT r1.score * 40.0 / {main.BOWLING_MAX} FROM session_results r1').fetchone()[0]
+        denominator = main.BOWLING_MAX.replace('BINARY bowling.scoring_version', 'bowling.scoring_version COLLATE BINARY')
+        actual = db.execute(f'SELECT r1.score * 40.0 / ({denominator}) FROM session_results r1 JOIN round1_games bowling ON bowling.id=r1.record_id').fetchone()[0]
         assert actual == expected
 
 

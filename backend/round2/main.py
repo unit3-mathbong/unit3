@@ -8,7 +8,7 @@ from contextlib import contextmanager
 import pymysql
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from typing import Annotated
 from obstacles import collision
 
@@ -24,6 +24,9 @@ async def lifespan(app):
         cursor.execute("SELECT COUNT(*) AS count FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='round2_verified' AND COLUMN_NAME='obstacle_mode'")
         if not cursor.fetchone()['count']:
             cursor.execute('ALTER TABLE round2_verified ADD COLUMN obstacle_mode BOOLEAN NOT NULL DEFAULT FALSE')
+        cursor.execute("SELECT COUNT(*) AS count FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='round2_verified' AND COLUMN_NAME='session_id'")
+        if not cursor.fetchone()['count']:
+            cursor.execute('ALTER TABLE round2_verified ADD COLUMN session_id CHAR(36) NULL')
     yield
 
 
@@ -69,12 +72,38 @@ def generate_problems(rng=None):
     return problems
 
 
+class GameStart(BaseModel):
+    session_id: str | None = Field(default=None, min_length=36, max_length=36)
+
+    @field_validator('session_id')
+    @classmethod
+    def supplied_session(cls, value):
+        if value is None:
+            raise ValueError('Supplied session_id must not be null')
+        return value
+
+
 @app.post('/api/games')
-def start_verified():
+def start_verified(payload: GameStart | None = None):
     problems = generate_problems()
     game_id = str(uuid4())
     with get_connection() as connection, connection.cursor() as cursor:
-        cursor.execute('INSERT INTO round2_verified (id,problems,obstacle_mode) VALUES (%s,%s,TRUE)', (game_id,json.dumps(problems)))
+        connection.begin()
+        try:
+            session_id = payload.session_id if payload else None
+            if session_id is not None:
+                cursor.execute('SELECT next_round, finished_at FROM game_sessions WHERE id=%s FOR UPDATE', (session_id,))
+                session = cursor.fetchone()
+                if not session or session['finished_at'] is not None or session['next_round'] == 4:
+                    raise HTTPException(409, 'Session is not available')
+                cursor.execute('SELECT record_id FROM session_results WHERE session_id=%s AND round_no=2', (session_id,))
+                if cursor.fetchone():
+                    raise HTTPException(409, 'Round is already linked')
+            cursor.execute('INSERT INTO round2_verified (id,problems,obstacle_mode,session_id) VALUES (%s,%s,TRUE,%s)', (game_id,json.dumps(problems),session_id))
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
     return {'id':game_id, 'obstacle_seed': int(game_id.replace('-', '')[:8], 16) % 10000,
             'problems':[{'a':a,'b':b} for a,b,_ in problems]}
 

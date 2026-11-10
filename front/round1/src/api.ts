@@ -1,7 +1,6 @@
 import type {
   StartGameResponse,
   BallSizeStageResponse,
-  SplitStageResponse,
 } from "./types";
 
 export class ApiError extends Error {}
@@ -28,7 +27,8 @@ async function postJson<T>(url: string, body?: unknown): Promise<T> {
 }
 
 export function startGame(): Promise<StartGameResponse> {
-  return postJson<StartGameResponse>("/round1/api/games");
+  const sessionId = new URLSearchParams(window.location.search).get('session_id');
+  return postJson<StartGameResponse>("/round1/api/games", sessionId === null ? undefined : { session_id: sessionId });
 }
 
 export function submitBallSize(
@@ -36,15 +36,6 @@ export function submitBallSize(
   answer: number
 ): Promise<BallSizeStageResponse> {
   return postJson<BallSizeStageResponse>(`/round1/api/games/${gameId}/ball-size`, {
-    answer,
-  });
-}
-
-export function submitSplit(
-  gameId: string,
-  answer: number
-): Promise<SplitStageResponse> {
-  return postJson<SplitStageResponse>(`/round1/api/games/${gameId}/split`, {
     answer,
   });
 }

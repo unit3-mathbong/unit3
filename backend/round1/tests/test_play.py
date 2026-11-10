@@ -15,6 +15,7 @@ RACKS = [ALL_PINS, [7, 10], [4, 6]]
 
 @pytest.fixture
 def client(monkeypatch):
+    monkeypatch.setattr(main.db, "initialize", lambda: None)
     saves = []
     monkeypatch.setattr(main, 'sessions', {})
     monkeypatch.setattr(main.db, '_connection_settings', lambda: {})

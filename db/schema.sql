@@ -1,6 +1,8 @@
 CREATE TABLE IF NOT EXISTS round1_games (
   id           INT AUTO_INCREMENT PRIMARY KEY,
   public_id    CHAR(32)    NOT NULL UNIQUE,
+  scoring_version VARCHAR(32) NULL,
+  session_id   CHAR(36) NULL,
   started_at   DATETIME(3) NOT NULL,
   finished_at  DATETIME(3) NULL,
   ball_points  TINYINT     NULL,
@@ -46,6 +48,7 @@ CREATE TABLE IF NOT EXISTS round3_game_results (
     goals INT NOT NULL,
     grade VARCHAR(5) NOT NULL,
     shots JSON NOT NULL,
+    randomized BOOLEAN NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     UNIQUE KEY uq_submission_id (submission_id),
@@ -60,14 +63,30 @@ SELECT ROW_NUMBER() OVER (ORDER BY points DESC, goals DESC, created_at ASC, id A
        id, nickname, points, goals, grade, created_at
 FROM round3_game_results;
 
-CREATE TABLE game_sessions (
+CREATE TABLE IF NOT EXISTS round2_verified (
+  id CHAR(36) PRIMARY KEY,
+  problems JSON NOT NULL,
+  answers JSON NULL,
+  started_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  record_id BIGINT NULL,
+  obstacle_mode BOOLEAN NOT NULL DEFAULT FALSE,
+  session_id CHAR(36) NULL
+);
+
+CREATE TABLE IF NOT EXISTS round3_game_starts (
+  submission_id VARCHAR(36) PRIMARY KEY,
+  session_id CHAR(36) NOT NULL,
+  started_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS game_sessions (
   id CHAR(36) PRIMARY KEY,
   next_round TINYINT NOT NULL DEFAULT 1,
   started_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   finished_at TIMESTAMP NULL,
   CHECK (next_round BETWEEN 1 AND 4)
 );
-CREATE TABLE session_results (
+CREATE TABLE IF NOT EXISTS session_results (
   session_id CHAR(36) NOT NULL,
   round_no TINYINT NOT NULL,
   record_id BIGINT NOT NULL,

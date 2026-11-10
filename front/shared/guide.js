@@ -18,11 +18,20 @@ const characterPanel=document.createElement('div');characterPanel.id='cat-guide'
 const image=document.createElement('img');image.src=character.image;image.alt=character.name;
 const bubble=document.createElement('div');const title=document.createElement('strong');title.id='cat-guide-title';title.textContent=character.name;
 const speech=document.createElement('p');speech.id='cat-guide-speech';speech.setAttribute('aria-live','polite');
+// 타이핑: 아직 안 나온 글자도 hidden으로 자리를 잡아 말풍선 크기가 안 흔들린다.
+// 화면낭독기는 글자마다 읽지 않도록 전체 문장(srSpeech)만 듣는다.
+const typed=document.createElement('span'),untyped=document.createElement('span'),srSpeech=document.createElement('span');
+typed.setAttribute('aria-hidden','true');untyped.setAttribute('aria-hidden','true');untyped.style.visibility='hidden';
+srSpeech.style.cssText='position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap';
+speech.append(typed,untyped,srSpeech);
+const TYPE_MS=40;
 const progress=document.createElement('small');
 const next=document.createElement('button');next.type='button';next.autofocus=true;
 bubble.append(title,progress,speech,next);characterPanel.append(bubble,image);guide.append(characterPanel);document.body.append(guide);
 let place='',index=0,complete=null;
-let turning=false,turnAnimation=null,turnGeneration=0;
+let turning=false,turnAnimation=null,turnGeneration=0,turnTarget=0,typeTimer=null;
+function showText(text,count){typed.textContent=text.slice(0,count);untyped.textContent=text.slice(count);}
+function finishTyping(){clearInterval(typeTimer);typeTimer=null;const text=stories[place][index];showText(text,text.length);}
 function resetTurn(){
  turnGeneration++;
  turnAnimation?.cancel();
@@ -30,22 +39,35 @@ function resetTurn(){
  turning=false;
  next.disabled=false;
 }
-function render(){
+function render(type=true){renderImage();renderText(type);}
+function renderImage(){
  const facingFront=index===0 || index===stories[place].length-1;
  const sportImage=character.sportImages[place];
  image.src=sportImage??(facingFront?character.image:character.sideImage);
  image.alt=`${character.name} ${sportImage?'운동복 차림':facingFront?'앞모습':'옆모습'}`;
- speech.textContent=stories[place][index];
+}
+function renderText(type=true){
+ const text=stories[place][index];
+ srSpeech.textContent=text;
+ finishTyping();
+ if(type && !window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+  let count=0;showText(text,0);
+  typeTimer=setInterval(()=>{showText(text,++count);if(count>=text.length){clearInterval(typeTimer);typeTimer=null;}},TYPE_MS);
+ }
  progress.textContent=`${index+1} / ${stories[place].length}`;
  next.textContent=index===stories[place].length-1?(place.startsWith('round')?'설명 끝! 게임 시작':'좋아, 준비됐어!'):'다음 설명 →';
 }
 next.onclick=async()=>{
- if(turning)return;
+ // 회전·타이핑 중 클릭: 애니메이션만 즉시 끝내고 도착 상태를 보여준다. 다음 클릭에서 다음 대사로 간다.
+ if(turning){const target=turnTarget;resetTurn();if(target==='close')guide.close();else{index=target;render(false);}return;}
+ if(typeTimer){finishTyping();return;}
  const last=index===stories[place].length-1;
  const advance=()=>{if(last)guide.close();else{index++;render();}};
  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches || !image.animate){advance();return;}
  turning=true;
- next.disabled=true;
+ turnTarget=last?'close':index+1;
+ // 글자는 회전 시작과 동시에 타이핑. 그림은 옆면이 보일 때 바꿔야 자세 변화가 안 튄다.
+ if(!last){index=turnTarget;renderText();}
  const generation=++turnGeneration;
  try{
    if(last){
@@ -67,7 +89,7 @@ next.onclick=async()=>{
   ],{duration:420,easing:'cubic-bezier(.45,0,.65,1)',fill:'forwards'});
   await turnAnimation.finished;
   if(generation!==turnGeneration)return;
-  if(!last){index++;render();}
+  renderImage();
   turnAnimation.cancel();
   turnAnimation=image.animate([
    {transform:'perspective(700px) translateY(-12px) rotateY(270deg) rotateZ(-4deg) scale(1.06)'},

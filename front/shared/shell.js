@@ -1,5 +1,5 @@
 
-import { explain } from './guide.js?v=danpoong-5';
+import { explain } from './guide.js?v=danpoong-8';
 import * as buddy from './buddy.js?v=danpoong-4';
 
 const names = ['볼링', '야구', '농구'];
@@ -31,6 +31,7 @@ rankingButton.id = 'ranking-open';
 rankingButton.textContent = '랭킹 보기';
 start.after(rankingButton);
 let completed = false;
+let eligible = false;
 let sessionId = sessionStorage.getItem('math-session');
 let round = 1;
 let recordId = null;
@@ -47,6 +48,7 @@ async function api(path, body) {
 async function show() {
   buddy.hide();
   const session = await api(`/sessions/${sessionId}`);
+  eligible = session.summary != null;
   finishedRounds = new Set(session.results.map(result => result.round_no));
   selection.hidden = true;
   recordId = null;
@@ -70,7 +72,9 @@ async function show() {
     }
     document.querySelector('#final-scores').textContent = session.results.map(r => `${names[r.round_no - 1]} ${r.score} / ${maxScores[r.round_no - 1]}`).join(' · ');
     document.querySelector('#final-total').textContent = session.summary ? `환산 ${Number(session.summary.total).toFixed(2)} / 300 · ${formatDuration(Number(session.summary.duration_ms))}` : '';
-    document.querySelector('#registration-status').textContent = '';
+    document.querySelector('#registration-status').textContent = eligible ? '' : '이 기록은 랭킹에 등록할 수 없어요. 새 챌린지를 시작해 주세요.';
+    document.querySelector('#register-submit').disabled = !eligible;
+    document.querySelector('#final-nickname').disabled = !eligible;
     if (enteringResults) {
       await explain('finish');
       registrationScreen.scrollIntoView({block:'start'});
@@ -100,7 +104,7 @@ selection.querySelectorAll('button').forEach(button => {
     try {
       round = selected;
       // Load the selected game while its introduction is visible.
-      game.src = `/round${round}/`;
+      game.src = `/round${round}/?session_id=${encodeURIComponent(sessionId)}`;
       await explain(`round${round}`);
       selection.hidden = true;
       game.hidden = false;
@@ -206,13 +210,13 @@ document.querySelector('#ranking-home').onclick = goHome;
 document.querySelector('#registration-form').onsubmit = async event => {
   event.preventDefault();
   const button = document.querySelector('#register-submit');
-  if (button.disabled) return;
+  if (button.disabled || !eligible) return;
   button.disabled = true;
   try {
     await api(`/sessions/${sessionId}/register`, {nickname: document.querySelector('#final-nickname').value.trim()});
     await show();
   } catch (error) { document.querySelector('#registration-status').textContent = error.message; }
-  finally { button.disabled = false; }
+  finally { button.disabled = !eligible; }
 };
 if (sessionId) show().catch(error => { status.textContent = `${error.message} 새 챌린지를 시작할 수 있습니다.`; });
 else explain('home');

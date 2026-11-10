@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
-import { startGame, submitBallSize, submitSplit, ApiError } from "./api";
+import { startGame, submitBallSize, ApiError } from "./api";
 import type { BallProblem, SplitProblem, SplitStageResponse } from "./types";
 import { StartScreen } from "./components/StartScreen";
 import { BallSizeScreen } from "./components/BallSizeScreen";
-import { SplitScreen } from "./components/SplitScreen";
 import { StageResultScreen } from "./components/StageResultScreen";
 import { ResultScreen } from "./components/ResultScreen";
 import { ErrorScreen } from "./components/ErrorScreen";
@@ -113,39 +112,6 @@ export function App() {
     });
   }
 
-  async function handleSplitSubmit(value: number) {
-    if (state.screen !== "split") return;
-    const { gameId, problem } = state;
-    setState({ ...state, submitting: true });
-    try {
-      const res = await submitSplit(gameId, value);
-      setState({
-        screen: "split",
-        gameId,
-        problem,
-        attemptsUsed: res.attempts_used,
-        submitting: false,
-        lastThrow: res,
-        lastAnswer: value,
-      });
-    } catch (error) {
-      setState({ screen: "error", message: errorMessage(error) });
-    }
-  }
-
-  function handleThrowShown() {
-    if (state.screen !== "split" || !state.lastThrow) return;
-    if (state.lastThrow.stage !== "finished") return;
-    window.parent.postMessage({ type: "round-complete", round: 1, recordId: number, proof: state.gameId }, window.location.origin);
-    setState({
-      screen: "finished",
-      gameId: state.gameId,
-      result: state.lastThrow,
-      problem: state.problem,
-      lastAnswer: state.lastAnswer ?? 0,
-    });
-  }
-
   function handleRestart() {
     setState(initialState);
   }
@@ -174,17 +140,7 @@ export function App() {
       );
     case "split":
       if (state.problem.play_pins) return <BowlingPlay problem={state.problem} gameId={state.gameId} number={number} onRestart={handleRestart} />;
-      return (
-        <SplitScreen
-          problem={state.problem}
-          attemptsUsed={state.attemptsUsed}
-          submitting={state.submitting}
-          lastThrow={state.lastThrow}
-          lastAnswer={state.lastAnswer}
-          onSubmit={handleSplitSubmit}
-          onThrowShown={handleThrowShown}
-        />
-      );
+      return <ErrorScreen message="이전 경기 정보로는 진행할 수 없어요. 새 경기를 시작해 주세요." onRetry={handleRestart} />;
     case "finished":
       return <ResultScreen result={state.result} number={number} gameId={state.gameId} onRestart={handleRestart} />;
     case "error":
