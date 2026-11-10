@@ -2,12 +2,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 import main
-from games.bowling.circle import BALL_PROBLEMS
-from games.bowling.split import aim_point
 
 
 @pytest.fixture
 def client(monkeypatch):
+    monkeypatch.setattr(main.db, "initialize", lambda: None)
     """DB는 가짜로 대신한다. 저장 호출이 실제로 일어나는지만 본다."""
     saved: list[tuple] = []
     monkeypatch.setattr(main.db, "start_game", lambda public_id: 37)
@@ -69,72 +68,11 @@ def test_out_of_range_answer_is_rejected_and_not_recorded(client):
     assert client.saved == []
 
 
-def test_split_response_carries_the_throw_outcome(client):
-    body = start(client)
-    problem = main.sessions[body["id"]].game.problem
-    client.post(f"/api/games/{body['id']}/ball-size", json={"answer": problem.answer})
-    split_problem = main.sessions[body["id"]].game.problem
-
-    response = client.post(
-        f"/api/games/{body['id']}/split", json={"answer": aim_point(split_problem)}
-    )
-    payload = response.json()
-
-    assert payload["outcome"] == "spare"
-    assert payload["stage"] == "finished"
-    assert payload["score"] == 13
-    assert payload["answer"] == aim_point(split_problem)
-    assert payload["rank"] == 1
-    assert payload["top"][0]["number"] == 37
-    assert payload["duration_ms"] >= 0
-
-
-def test_finished_game_is_forgotten(client):
-    body = start(client)
-    problem = main.sessions[body["id"]].game.problem
-    client.post(f"/api/games/{body['id']}/ball-size", json={"answer": problem.answer})
-    split_problem = main.sessions[body["id"]].game.problem
-    client.post(f"/api/games/{body['id']}/split", json={"answer": aim_point(split_problem)})
-
-    response = client.post(f"/api/games/{body['id']}/split", json={"answer": 1})
-
-    assert response.status_code == 404
-
-
-def _finish_the_game(client, monkeypatch, *, finish_game_raises: bool):
-    """1단계를 통과시키고 2단계 정답을 던져 게임을 끝낸다. finish_game이 실패하도록 만들 수 있다."""
-    body = start(client)
-    problem = main.sessions[body["id"]].game.problem
-    client.post(f"/api/games/{body['id']}/ball-size", json={"answer": problem.answer})
-    split_problem = main.sessions[body["id"]].game.problem
-
-    if finish_game_raises:
-        def boom(*args):
-            raise RuntimeError("db down")
-
-        monkeypatch.setattr(main.db, "finish_game", boom)
-
-    return body["id"], split_problem
-
-
-def test_db_failure_on_finish_still_blocks_retry_with_404(client, monkeypatch):
-    game_id, split_problem = _finish_the_game(client, monkeypatch, finish_game_raises=True)
-
-    with pytest.raises(RuntimeError):
-        client.post(f"/api/games/{game_id}/split", json={"answer": aim_point(split_problem)})
-
-    retry = client.post(f"/api/games/{game_id}/split", json={"answer": aim_point(split_problem)})
-
-    assert retry.status_code == 404
-
-
-def test_retry_after_db_failure_does_not_save_the_attempt_again(client, monkeypatch):
-    game_id, split_problem = _finish_the_game(client, monkeypatch, finish_game_raises=True)
-
-    with pytest.raises(RuntimeError):
-        client.post(f"/api/games/{game_id}/split", json={"answer": aim_point(split_problem)})
-    saves_after_failure = len(client.saved)
-
-    client.post(f"/api/games/{game_id}/split", json={"answer": aim_point(split_problem)})
-
-    assert len(client.saved) == saves_after_failure
+@pytest.mark.parametrize("body", [None, {}, {"answer": 1}])
+def test_split_is_gone_without_mutation(client, body):
+    game = start(client)
+    before = main.sessions[game["id"]].game
+    for game_id in (game["id"], "missing"):
+        assert client.post(f"/api/games/{game_id}/split", json=body).status_code == 410
+    assert main.sessions[game["id"]].game is before
+    assert client.saved == []

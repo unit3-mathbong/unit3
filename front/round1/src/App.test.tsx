@@ -57,7 +57,7 @@ describe("App", () => {
     expect(screen.getByText("시도 1/3")).toBeInTheDocument();
   });
 
-  it("retains the legacy split stage when the server omits play_pins", async () => {
+  it("rejects the obsolete split stage when the server omits play_pins", async () => {
     const user = userEvent.setup();
     vi.mocked(api.submitBallSize).mockResolvedValue({
       correct: true,
@@ -73,7 +73,7 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: "확인" }));
     await user.click(await screen.findByRole("button", { name: "다음 단계로" }));
 
-    expect(await screen.findByText(/공 중심이 어디를 지나야 할까요/)).toBeInTheDocument();
+    expect(await screen.findByText(/이전 경기 정보로는 진행할 수 없어요/)).toBeInTheDocument();
   });
 
   it("enters bowling with server rack and score metadata and submits a start coordinate", async () => {
@@ -101,7 +101,6 @@ describe("App", () => {
       fireEvent.change(screen.getByRole("slider"), { target: { value: "62" } });
       await act(async () => { fireEvent.click(screen.getByRole("button", { name: "공 굴리기!" })); });
       expect(api.submitBowl).toHaveBeenCalledWith("g1", 62, 1);
-      expect(api.submitSplit).not.toHaveBeenCalled();
       await act(async () => { vi.advanceTimersByTime(1400); });
       expect(screen.getByRole("status")).toHaveTextContent("1 / 2핀 · +5점");
       expect(screen.getByLabelText("현재 점수 15 / 40점")).toBeInTheDocument();

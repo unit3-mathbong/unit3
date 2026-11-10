@@ -4,12 +4,12 @@ from dataclasses import dataclass, field
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 import db
 from games.bowling.circle import BallProblem
 from games.bowling.game import BowlingGame, StageResult, WrongStageError
-from games.bowling.split import PINS, SplitProblem, aim_point, throw_outcome
+from games.bowling.split import PINS, SplitProblem
 from games.bowling.play import ARROW_RATIO, ARROW_Y, PINS as PLAY_PINS, PLAY_BALL_SCALE, PLAY_BALL_VISUAL_SCALE, START_X, new_racks, simulate, throw_points
 from threading import Lock
 
@@ -19,6 +19,7 @@ async def lifespan(app: FastAPI):
     # DB 접속 환경변수가 없으면 여기서 바로 실패해 서버가 뜨지 않는다.
     # (안 그러면 첫 "시작하기" 요청에서야 500으로 터진다.)
     db._connection_settings()
+    db.initialize()
     yield
 
 
@@ -129,10 +130,21 @@ def stage_response(result: StageResult, stage: str) -> dict:
     }
 
 
+class GameStart(BaseModel):
+    session_id: str | None = Field(default=None, min_length=36, max_length=36)
+
+    @field_validator('session_id')
+    @classmethod
+    def supplied_session(cls, value):
+        if value is None:
+            raise ValueError('Supplied session_id must not be null')
+        return value
+
+
 @app.post("/api/games")
-def start_game():
+def start_game(payload: GameStart | None = None):
     game_id = uuid4().hex
-    number = db.start_game(game_id)
+    number = db.start_game(game_id, payload.session_id) if payload else db.start_game(game_id)
     game = BowlingGame.start()
     sessions[game_id] = Session(game=game, number=number)
     return {
@@ -169,52 +181,5 @@ def submit_ball_size(game_id: str, submission: Answer):
 
 
 @app.post("/api/games/{game_id}/split")
-def submit_split(game_id: str, submission: Answer):
-    session = session_for(game_id)
-    if session.throws:
-        raise HTTPException(409, "볼링 투구가 이미 시작되었습니다.")
-    problem = session.game.problem
-    try:
-        next_game, result = session.game.submit_split_answer(submission.answer)
-    except WrongStageError as error:
-        raise HTTPException(status_code=409, detail=str(error)) from error
-
-    assert isinstance(problem, SplitProblem)
-    outcome = throw_outcome(problem, submission.answer)
-
-    # 완료 판정이 나면 뒤이은 DB 호출이 실패하더라도 재시도로 같은 시도가
-    # 다시 기록되지 않도록, 그 어떤 저장도 하기 전에 세션부터 지운다.
-    if result.stage_complete:
-        del sessions[game_id]
-    else:
-        session.game = next_game
-
-    db.save_attempt(
-        session.number,
-        "split",
-        result.attempts_used,
-        problem.split.code,
-        submission.answer,
-        result.correct,
-        outcome,
-    )
-
-    data = stage_response(result, "split")
-    data["outcome"] = outcome
-    if not result.stage_complete:
-        return data
-
-    duration_ms = int((time.monotonic() - session.started_at) * 1000)
-    db.finish_game(session.number, session.ball_points, result.points, duration_ms)
-    rank, top = db.ranking(session.number)
-    data.update(
-        stage="finished",
-        answer=aim_point(problem),
-        ball_points=session.ball_points,
-        split_points=result.points,
-        score=session.ball_points + result.points,
-        duration_ms=duration_ms,
-        rank=rank,
-        top=top,
-    )
-    return data
+def submit_split(game_id: str):
+    raise HTTPException(410, 'Use the bowling endpoint')

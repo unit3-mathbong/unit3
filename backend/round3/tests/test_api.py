@@ -12,13 +12,17 @@ from sqlalchemy.pool import StaticPool
 
 from app.database import Base, get_db
 from app.main import app
-from app.models import GameResult
+from app.models import GameResult, GameStart
 from app.physics import ROUNDS, evaluate
+from app.main import start_game, StartRequest
+from fastapi import HTTPException
+from uuid import UUID
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    monkeypatch.setattr('app.main.engine', engine)
     previous_overrides = app.dependency_overrides.copy()
     try:
         Base.metadata.create_all(engine)
@@ -51,6 +55,61 @@ def perfect_shots():
 
 def payload():
     return {"submission_id": str(uuid4()), "nickname": "수학왕", "rounds": perfect_shots()}
+
+
+def test_bound_game_requires_randomized_and_mode_is_immutable(client):
+    api, sessions = client
+    body = payload()
+    with sessions() as db:
+        db.add(GameStart(submission_id=body['submission_id'], session_id=str(uuid4())))
+        db.commit()
+    assert api.post('/api/games', json=body).status_code == 409
+    body['randomized'] = True
+    body['rounds'] = [[{'a': -2, 'b': 0.1}] * 3 for _ in range(3)]
+    response = api.post('/api/games', json=body)
+    assert response.status_code == 201
+    assert api.post('/api/games', json=body).json()['id'] == response.json()['id']
+    body['randomized'] = False
+    assert api.post('/api/games', json=body).status_code == 409
+
+
+def test_standalone_mode_retry_cannot_change(client):
+    api, _ = client
+    body = payload()
+    assert api.post('/api/games', json=body).status_code == 201
+    body['randomized'] = True
+    assert api.post('/api/games', json=body).status_code == 409
+
+
+@pytest.mark.parametrize('current,linked,allowed', [
+    (None, None, False),
+    ({'next_round': 4, 'finished_at': None}, None, False),
+    ({'next_round': 1, 'finished_at': 'finished'}, None, False),
+    ({'next_round': 1, 'finished_at': None}, (1,), False),
+    ({'next_round': 2, 'finished_at': None}, None, True),
+])
+def test_start_server_uuid_and_session_lock(current, linked, allowed):
+    rows = iter([current, linked])
+    queries, added = [], []
+    class Result:
+        def mappings(self): return self
+        def first(self): return next(rows)
+    class DB:
+        def execute(self, statement, args):
+            queries.append(str(statement))
+            return Result()
+        def add(self, row): added.append(row)
+        def commit(self): pass
+    session_id = str(uuid4())
+    if allowed:
+        result = start_game(StartRequest(session_id=session_id), DB())
+        assert UUID(result['submission_id']).version == 4
+        assert added[0].session_id == session_id
+        assert added[0].submission_id == result['submission_id']
+    else:
+        with pytest.raises(HTTPException): start_game(StartRequest(session_id=session_id), DB())
+        assert added == []
+    assert 'FOR UPDATE' in queries[0]
 
 
 def test_perfect_game_idempotency_and_conflict(client):

@@ -4,6 +4,7 @@ import os
 from datetime import datetime, timezone
 
 import pymysql
+from fastapi import HTTPException
 from pymysql.cursors import DictCursor
 
 TOP_LIMIT = 5
@@ -42,12 +43,30 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def start_game(public_id: str) -> int:
+def initialize():
     with connect() as connection, connection.cursor() as cursor:
+        for name, definition in (("scoring_version", "VARCHAR(32) NULL"), ("session_id", "CHAR(36) NULL")):
+            cursor.execute("SELECT COUNT(*) AS count FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='round1_games' AND COLUMN_NAME=%s", (name,))
+            if not cursor.fetchone()['count']:
+                cursor.execute(f"ALTER TABLE round1_games ADD COLUMN {name} {definition}")
+
+
+def start_game(public_id: str, session_id: str | None = None) -> int:
+    with connect() as connection, connection.cursor() as cursor:
+        connection.begin()
+        if session_id is not None:
+            cursor.execute('SELECT next_round, finished_at FROM game_sessions WHERE id=%s FOR UPDATE', (session_id,))
+            session = cursor.fetchone()
+            if not session or session['finished_at'] is not None or session['next_round'] == 4:
+                raise HTTPException(409, 'Session is not available')
+            cursor.execute('SELECT record_id FROM session_results WHERE session_id=%s AND round_no=1', (session_id,))
+            if cursor.fetchone():
+                raise HTTPException(409, 'Round is already linked')
         cursor.execute(
-            "INSERT INTO round1_games (public_id, started_at) VALUES (%s, %s)",
-            (public_id, _now()),
+            "INSERT INTO round1_games (public_id, started_at, scoring_version, session_id) VALUES (%s, %s, 'bowl40_v1', %s)",
+            (public_id, _now(), session_id),
         )
+        connection.commit()
         return cursor.lastrowid
 
 

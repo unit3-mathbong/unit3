@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { startGame, submitBallSize, submitSplit, submitBowl, ApiError } from "./api";
-import type { BowlResult, StartGameResponse, BallSizeStageResponse, SplitStageResponse } from "./types";
+import { startGame, submitBallSize, submitBowl, ApiError } from "./api";
+import type { BowlResult, StartGameResponse, BallSizeStageResponse } from "./types";
 
 describe("api", () => {
   it("submits a start X coordinate in aim and turn without the legacy position field", async () => {
@@ -15,6 +15,8 @@ describe("api", () => {
   });
   afterEach(() => {
     vi.unstubAllGlobals();
+    window.history.replaceState({}, '', '/');
+    sessionStorage.clear();
   });
 
   it("startGame posts to /round1/api/games and returns parsed JSON", async () => {
@@ -41,6 +43,22 @@ describe("api", () => {
     expect(result).toEqual(mockResponse);
   });
 
+  it.each(['session-123', '', 'invalid value'])('propagates explicit session %s without fallback', async session => {
+    window.history.replaceState({}, '', `/?session_id=${encodeURIComponent(session)}`);
+    const mock = vi.fn().mockResolvedValue({ok:true, json:async () => ({})});
+    vi.stubGlobal('fetch', mock);
+    await startGame();
+    expect(JSON.parse(mock.mock.calls[0][1].body)).toEqual({session_id:session});
+  });
+
+  it('ignores sessionStorage for standalone games', async () => {
+    sessionStorage.setItem('math-session', 'stored');
+    const mock = vi.fn().mockResolvedValue({ok:true, json:async () => ({})});
+    vi.stubGlobal('fetch', mock);
+    await startGame();
+    expect(mock.mock.calls[0][1].body).toBeUndefined();
+  });
+
   it("submitBallSize posts a JSON body with the answer", async () => {
     const mockResponse: BallSizeStageResponse = {
       correct: false,
@@ -62,32 +80,6 @@ describe("api", () => {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ answer: 21.8 }),
-    });
-    expect(result).toEqual(mockResponse);
-  });
-
-  it("submitSplit posts a JSON body with the answer", async () => {
-    const mockResponse: SplitStageResponse = {
-      correct: true,
-      explanation: "ok",
-      attempts_used: 1,
-      points: 10,
-      outcome: "spare",
-      stage: "finished",
-    };
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: () => Promise.resolve(mockResponse),
-    });
-    vi.stubGlobal("fetch", fetchMock);
-
-    const result = await submitSplit("game-1", 69.9);
-
-    expect(fetchMock).toHaveBeenCalledWith("/round1/api/games/game-1/split", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ answer: 69.9 }),
     });
     expect(result).toEqual(mockResponse);
   });

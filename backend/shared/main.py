@@ -1,4 +1,5 @@
 import os
+import math
 from contextlib import asynccontextmanager
 from uuid import uuid4
 
@@ -45,16 +46,24 @@ install(app, connect)
 
 
 # Shared by the ranking table and the final screen so both use one 300-point scale.
-BOWLING_MAX = """CASE WHEN EXISTS (
-    SELECT 1 FROM round1_attempts a WHERE a.game_id=r1.record_id AND a.problem_code='BOWL40'
-) THEN 40 ELSE 6 END"""
+BOWLING_MAX = """CASE WHEN BINARY bowling.scoring_version='bowl40_v1' THEN 40
+WHEN bowling.scoring_version IS NOT NULL THEN NULL
+WHEN EXISTS (SELECT 1 FROM round1_attempts a WHERE a.game_id=bowling.id AND a.problem_code='BOWL40')
+THEN 40 ELSE 6 END"""
 TOTAL = f'ROUND((r1.score / {BOWLING_MAX} + baseball.score / 3 + r3.score / 1050) * 100, 2)'
 DURATION_MS = 'GREATEST(0, TIMESTAMPDIFF(MICROSECOND, s.started_at, s.finished_at) DIV 1000)'
 FINISHED_JOINS = """FROM game_sessions s
             JOIN session_results r1 ON r1.session_id=s.id AND r1.round_no=1
+            JOIN round1_games bowling ON bowling.id=r1.record_id
             JOIN session_results r2 ON r2.session_id=s.id AND r2.round_no=2
             JOIN round2_rankings baseball ON baseball.id=r2.record_id
-            JOIN session_results r3 ON r3.session_id=s.id AND r3.round_no=3"""
+            JOIN session_results r3 ON r3.session_id=s.id AND r3.round_no=3
+            JOIN round3_game_results basketball ON basketball.id=r3.record_id"""
+ELIGIBLE = f"""bowling.finished_at IS NOT NULL
+    AND bowling.score BETWEEN 0 AND ({BOWLING_MAX}) AND r1.score=bowling.score
+    AND baseball.score BETWEEN 0 AND 3 AND r2.score=baseball.score * 10
+    AND basketball.points BETWEEN 0 AND 1050 AND r3.score=basketball.points
+    AND EXISTS (SELECT 1 FROM round2_verified v WHERE v.record_id=baseball.id AND v.answers IS NOT NULL)"""
 
 
 @app.get('/api/rankings')
@@ -65,7 +74,7 @@ def rankings():
                    r3.score AS basketball, s.finished_at, {DURATION_MS} AS duration_ms, {TOTAL} AS total
             {FINISHED_JOINS}
             JOIN tournament_registrations g ON g.session_id=s.id
-            WHERE s.next_round=4 AND s.finished_at IS NOT NULL
+            WHERE s.next_round=4 AND s.finished_at IS NOT NULL AND {ELIGIBLE}
             ORDER BY total DESC, duration_ms ASC,
                      s.finished_at ASC, s.id ASC LIMIT 100
         ''')
@@ -86,6 +95,9 @@ def register(session_id: str, payload: Registration):
         current = cursor.fetchone()
         if not current or current['next_round'] != 4:
             raise HTTPException(409, '세 라운드를 먼저 완료해 주세요.')
+        cursor.execute(f'SELECT s.id {FINISHED_JOINS} WHERE s.id=%s AND s.finished_at IS NOT NULL AND {ELIGIBLE}', (session_id,))
+        if not cursor.fetchone():
+            raise HTTPException(409, 'Session results are not eligible')
         cursor.execute('SELECT nickname FROM tournament_registrations WHERE session_id=%s', (session_id,))
         existing = cursor.fetchone()
         if existing and existing['nickname'] != nickname:
@@ -120,7 +132,7 @@ def session(session_id: str):
         cursor.execute('SELECT nickname FROM tournament_registrations WHERE session_id=%s', (session_id,))
         result['registration'] = cursor.fetchone()
         cursor.execute(f'SELECT {TOTAL} AS total, {DURATION_MS} AS duration_ms {FINISHED_JOINS} '
-                       'WHERE s.id=%s AND s.next_round=4 AND s.finished_at IS NOT NULL', (session_id,))
+                       f'WHERE s.id=%s AND s.next_round=4 AND s.finished_at IS NOT NULL AND {ELIGIBLE}', (session_id,))
         result['summary'] = cursor.fetchone()
         return result
 
@@ -128,9 +140,15 @@ def session(session_id: str):
 @app.post('/api/sessions/{session_id}/rounds/{round_no}')
 def finish(session_id: str, round_no: int, result: Result):
     queries = {
-        1: 'SELECT score FROM round1_games WHERE id=%s AND finished_at IS NOT NULL',
-        2: 'SELECT score * 10 AS score FROM round2_rankings WHERE id=%s',
-        3: 'SELECT points AS score FROM round3_game_results WHERE id=%s',
+        1: f'''SELECT bowling.score, bowling.public_id AS proof, bowling.session_id,
+               ({BOWLING_MAX}) AS max_score FROM round1_games bowling
+               WHERE bowling.id=%s AND bowling.finished_at IS NOT NULL''',
+        2: '''SELECT b.score * 10 AS score, v.id AS proof, v.session_id, 30 AS max_score
+               FROM round2_rankings b JOIN round2_verified v ON v.record_id=b.id
+               WHERE b.id=%s AND v.answers IS NOT NULL''',
+        3: '''SELECT b.points AS score, b.submission_id AS proof, st.session_id, 1050 AS max_score,
+               b.randomized FROM round3_game_results b LEFT JOIN round3_game_starts st
+               ON st.submission_id=b.submission_id WHERE b.id=%s''',
     }
     if round_no not in queries:
         raise HTTPException(404, '없는 라운드입니다.')
@@ -139,30 +157,30 @@ def finish(session_id: str, round_no: int, result: Result):
         current = cursor.fetchone()
         if not current:
             raise HTTPException(404, '없는 플레이입니다.')
-        cursor.execute('SELECT record_id FROM session_results WHERE session_id=%s AND round_no=%s', (session_id, round_no))
+        cursor.execute('SELECT record_id, score FROM session_results WHERE session_id=%s AND round_no=%s', (session_id, round_no))
         existing = cursor.fetchone()
         if existing:
             if existing['record_id'] != result.record_id:
                 raise HTTPException(409, '이미 다른 기록으로 완료한 라운드입니다.')
-            return {'ok': True}
-        if round_no == 1:
-            cursor.execute('SELECT public_id FROM round1_games WHERE id=%s', (result.record_id,))
-            owned = cursor.fetchone()
-            if not owned or owned['public_id'] != result.proof:
-                raise HTTPException(403, '경기 확인 값이 일치하지 않습니다.')
-        elif round_no == 3:
-            cursor.execute('SELECT submission_id FROM round3_game_results WHERE id=%s', (result.record_id,))
-            owned = cursor.fetchone()
-            if not owned or owned['submission_id'] != result.proof:
-                raise HTTPException(403, '경기 확인 값이 일치하지 않습니다.')
-        else:
-            cursor.execute('SELECT id FROM round2_verified WHERE record_id=%s AND id=%s', (result.record_id, result.proof))
-            if not cursor.fetchone():
-                raise HTTPException(403, '경기 확인 값이 일치하지 않습니다.')
         cursor.execute(queries[round_no], (result.record_id,))
         record = cursor.fetchone()
         if not record:
             raise HTTPException(409, '게임 기록을 먼저 저장해 주세요.')
+        if record['proof'] != result.proof:
+            raise HTTPException(403, 'Game proof does not match')
+        if not valid_score(record['score'], record['max_score']):
+            raise HTTPException(409, 'Invalid source score')
+        if record['session_id'] is not None and (record['session_id'] != session_id or
+                                                (round_no == 3 and not record['randomized'])):
+            raise HTTPException(409, 'Game binding does not match')
+        if existing:
+            if existing['score'] != record['score']:
+                raise HTTPException(409, 'Snapshot does not match source')
+            return {'ok': True}
+        if current['finished_at'] is not None or current['next_round'] == 4:
+            raise HTTPException(409, 'Session is finished')
+        if record['session_id'] != session_id or (round_no == 3 and not record['randomized']):
+            raise HTTPException(409, 'Game is not bound to this session')
         cursor.execute('SELECT session_id FROM session_results WHERE round_no=%s AND record_id=%s', (round_no, result.record_id))
         if cursor.fetchone():
             raise HTTPException(409, '이미 연결된 게임 기록입니다.')
@@ -175,3 +193,7 @@ def finish(session_id: str, round_no: int, result: Result):
                        (next_round, next_round, session_id))
         db.commit()
     return {'ok': True}
+
+
+def valid_score(score, maximum):
+    return score is not None and maximum is not None and math.isfinite(score) and 0 <= score <= maximum

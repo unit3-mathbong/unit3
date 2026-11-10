@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Court from './Court';
 import { simulateShot, impactPoints, rounds as defaultRounds } from './physics';
 import { request } from './api';
+import { prepareGame } from './prepareGame';
 import { fromVertex, snapVertex } from './vertex';
 import ShotControls from './ShotControls';
 import { aimError } from './aimValidation';
@@ -57,18 +58,21 @@ function Leaderboard({ refresh }) {
 export default function App() {
   const [game, setGame] = useState(fresh);
   const [rounds, setRounds] = useState(defaultRounds);
-  const [courtReady, setCourtReady] = useState(false);
+  const [prepared, setPrepared] = useState(null);
+  const courtReady = prepared?.localId === game.id;
   const [courtError, setCourtError] = useState('');
-  const [courtRetry, setCourtRetry] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    setCourtReady(false); setCourtError('');
-    request(`/courts/${game.id}`, {signal: controller.signal}).then(levels => {
+    setPrepared(null); setCourtError('');
+    const timeout = setTimeout(() => { controller.abort(); setCourtError('경기를 준비하지 못했어요. 연결을 확인하고 다시 불러와 주세요.'); }, 15000);
+    prepareGame(request, window.location.search, game.id, controller.signal).then(result => {
+      if (controller.signal.aborted || !result) return;
+      const { levels, seed } = result;
       setRounds(levels.map(level => ({...level, obstacles: level.obstacles.map(box => ({...box, top: box.top ?? Infinity}))})));
-      setCourtReady(true);
-    }).catch(error => { if (!controller.signal.aborted) setCourtError(error.message); });
-    return () => controller.abort();
-  }, [game.id, courtRetry]);
+      setPrepared({ localId: game.id, seed });
+    }).catch(() => { if (!controller.signal.aborted) setCourtError('경기를 준비하지 못했어요. 연결과 챌린지를 확인하고 다시 불러와 주세요.'); }).finally(() => clearTimeout(timeout));
+    return () => { clearTimeout(timeout); controller.abort(); };
+  }, [game.id]);
   const [p, setP] = useState('1.5'), [q, setQ] = useState('2.8');
   const { a, b } = fromVertex(+p, +q);
   // 첫 진입에는 규칙 설명 화면을 먼저 보여준다. 버튼을 누르면 코트로 들어간다.
@@ -84,7 +88,7 @@ export default function App() {
   useEffect(() => { courtClock.current = performance.now(); }, [game.round, courtReady]);
   const level = rounds[game.round];
   const inputError = aimError(p, q);
-  const valid = courtReady && !inputError;
+  const valid = started && courtReady && !inputError;
   useEffect(() => {
     // 설명 화면에서는 다이얼로그가 아직 없다. ref가 비어 있어도 안전하게 넘어간다.
     if (panel) panelRef.current?.showModal();
@@ -140,36 +144,40 @@ export default function App() {
   }, [shoot, game.phase, panel, valid]);
 
   function restart() {
+    setPrepared(null); setCourtError('');
     cancelAnimationFrame(animation.current); locked.current = false;
     // 굴러가던 타임라인이 초기화된 점수판 위에 옛 점수를 덮어쓰지 않게 먼저 끊는다.
     juice.current?.kill(); juice.current = null;
     startedAt.current = Date.now(); setGame(fresh()); setP('1.5'); setQ('2.8'); setSaved(null); setSaveError('');
   }
   function next() {
+    if (!courtReady || game.phase !== 'round-end') return;
     setP('1.5'); setQ('2.8');
     if (game.round === 2) setGame(g => ({ ...g, phase: 'complete', durationMs: Date.now() - startedAt.current }));
     else setGame(g => ({ ...g, round: g.round + 1, attempts: 0, history: [], ball: null, phase: 'aim', message: '새로운 코트, 새로운 도전. 수비수와 천장 사이의 길을 찾아보세요.' }));
   }
   async function save(event) {
     event.preventDefault();
-    if (saveLock.current || saved || !nickname.trim()) return;
+    if (!courtReady || game.phase !== 'complete' || saveLock.current || saved || !nickname.trim()) return;
     saveLock.current = true; setSaving(true); setSaveError('');
     try {
-      const data = await request('/games', { method: 'POST', body: JSON.stringify({ submission_id: game.id, randomized: true, nickname: nickname.trim(), rounds: game.shots }) });
-      window.parent.postMessage({ type: 'round-complete', round: 3, recordId: data.id, proof: game.id, advance: true }, window.location.origin);
+      const data = await request('/games', { method: 'POST', body: JSON.stringify({ submission_id: prepared.seed, randomized: true, nickname: nickname.trim(), rounds: game.shots }) });
+      window.parent.postMessage({ type: 'round-complete', round: 3, recordId: data.id, proof: prepared.seed, advance: true }, window.location.origin);
       setSaved(data); setRefresh(v => v + 1);
     } catch (error) { setSaveError(error.message); }
     finally { setSaving(false); saveLock.current = false; }
   }
 
-  if (!started) return <main className="guide-screen basketball-guide"><div className="guide-stage"><h1>체육관 농구</h1><section className="game-guide"><h2>* 체육관 농구 규칙 *</h2><p><b>① p · q 입력</b><br />p는 좌우 위치, q는 최고 높이예요.</p><p><b>② 수비수 위 · 천장 아래로 조준</b><br />코트를 터치해도 꼭짓점이 옮겨져요.</p><p><b>③ 슛! 구간마다 기회 3번</b><br />빨리 넣을수록 점수가 높아요.</p></section><button className="primary" onClick={() => { startedAt.current = Date.now(); setStarted(true); }}>이해했어요 · 농구 시작 →</button></div></main>;
+  const preparationStatus = !courtReady && <p role="status">{courtError || '경기를 준비하고 있어요...'}{courtError && <button className="primary" onClick={restart}>다시 불러오기</button>}</p>;
 
-  if (game.phase === 'complete') return <main className="gym-shell result-page"><section className="result board"><p className="eyebrow">ROUND 03 COMPLETE</p><div className="result-score"><h2>{game.points}점<small> / 1050</small></h2></div><p>{game.roundPoints.map((points, i) => `${i + 1}구간 ${points}점`).join(' · ')}</p><p>{formatDuration(game.durationMs ?? 0)}</p><p>3라운드 농구 완료!</p><button className="primary" disabled={saving} onClick={save}>{saving ? '기록 저장 중...' : '다음'}</button><p>버튼을 누르면 기록을 저장하고 다음 화면으로 이동해요.</p><p className="error" role="alert">{saveError}</p></section></main>;
+  if (!started) return <main className="guide-screen basketball-guide"><div className="guide-stage"><h1>체육관 농구</h1><section className="game-guide"><h2>* 체육관 농구 규칙 *</h2><p><b>① p · q 입력</b><br />p는 좌우 위치, q는 최고 높이예요.</p><p><b>② 수비수 위 · 천장 아래로 조준</b><br />코트를 터치해도 꼭짓점이 옮겨져요.</p><p><b>③ 슛! 구간마다 기회 3번</b><br />빨리 넣을수록 점수가 높아요.</p></section>{preparationStatus}<button className="primary" disabled={!courtReady} onClick={() => { if (!courtReady) return; startedAt.current = Date.now(); setStarted(true); }}>이해했어요 · 농구 시작 →</button></div></main>;
+
+  if (game.phase === 'complete') return <main className="gym-shell result-page"><section className="result board"><p className="eyebrow">ROUND 03 COMPLETE</p><div className="result-score"><h2>{game.points}점<small> / 1050</small></h2></div><p>{game.roundPoints.map((points, i) => `${i + 1}구간 ${points}점`).join(' · ')}</p><p>{formatDuration(game.durationMs ?? 0)}</p><p>3라운드 농구 완료!</p><button className="primary" disabled={saving || !courtReady} onClick={save}>{saving ? '기록 저장 중...' : '다음'}</button><p>버튼을 누르면 기록을 저장하고 다음 화면으로 이동해요.</p><p className="error" role="alert">{saveError}</p></section></main>;
 
   return <div className="gym-shell">
     <header className="game-toolbar"><div><span className="eyebrow">BASKETBALL CHALLENGE</span><h1>포물선 코트</h1></div><nav aria-label="게임 메뉴"><button onClick={() => setPanel('help')}>조작 방법 ?</button></nav></header>
     <main>
-      {!courtReady && <p role="status">{courtError || '새 코트를 준비하고 있어요...'}{courtError && <button onClick={() => setCourtRetry(v => v + 1)}>다시 불러오기</button>}</p>}
+      {!courtReady && <p role="status">{courtError || '새 코트를 준비하고 있어요...'}{courtError && <button onClick={restart}>다시 불러오기</button>}</p>}
       <div className="arena-layout"><section className="game-board board" aria-label="이차함수 농구 게임">
         <div className="scoreboard" ref={scoreboard}><div className="home-label">HOME COURT<small>PARABOLA CLUB</small></div><div><small>ROUND</small><strong>{String(game.round + 1).padStart(2, '0')}<span> / 03</span></strong></div><div><small>CHANCES</small><strong className="chances" aria-label={`남은 기회 ${3 - game.attempts}번`}>{[0, 1, 2].map(i => <i key={i} className={i < game.attempts ? 'used' : ''} />)}</strong></div><div><small>GOALS</small><strong>{String(game.goals).padStart(2, '0')}</strong></div><div className="points" aria-label={`현재 점수 ${game.points}점`}><small>POINTS</small><strong ref={pointsText}>{pad4(game.points)}</strong><span className="points-gain" ref={gain} aria-hidden="true" /></div></div>
         <div className="mission"><div><span className="round-badge">0{game.round + 1}</span><div><h2>{level.name}</h2><p>골대 ({level.x}, {level.y}) · 궤적은 x={level.preview}까지 공개</p></div></div></div>

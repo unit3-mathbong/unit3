@@ -1,6 +1,27 @@
 """Run against the Compose stack; remove only records created by this check."""
+
+
+def cleanup(connect, sid):
+    if not sid:
+        return
+    # Binding finds partial creations even when their HTTP response was lost.
+    with connect() as db, db.cursor() as cursor:
+        cursor.execute('DELETE FROM tournament_registrations WHERE session_id=%s', (sid,))
+        cursor.execute('DELETE FROM session_results WHERE session_id=%s', (sid,))
+        cursor.execute('DELETE a FROM round1_attempts a JOIN round1_games g ON g.id=a.game_id WHERE g.session_id=%s', (sid,))
+        cursor.execute('DELETE FROM round1_games WHERE session_id=%s', (sid,))
+        cursor.execute('SELECT record_id FROM round2_verified WHERE session_id=%s AND record_id IS NOT NULL', (sid,))
+        baseball_ids = [row['record_id'] for row in cursor.fetchall()]
+        cursor.execute('DELETE FROM round2_verified WHERE session_id=%s', (sid,))
+        for record_id in baseball_ids:
+            cursor.execute('DELETE FROM round2_rankings WHERE id=%s', (record_id,))
+        cursor.execute('DELETE r FROM round3_game_results r JOIN round3_game_starts s ON s.submission_id=r.submission_id WHERE s.session_id=%s', (sid,))
+        cursor.execute('DELETE FROM round3_game_starts WHERE session_id=%s', (sid,))
+        cursor.execute('DELETE FROM game_sessions WHERE id=%s', (sid,))
+        db.commit()
+
+
 if __name__ == "__main__":
-    from uuid import uuid4
     from itertools import permutations
     import httpx
     from main import connect
@@ -13,8 +34,7 @@ if __name__ == "__main__":
             assert api.get(path).status_code == 200, path
         sid = api.post('/api/sessions', json={}).json()['id']
         assert api.post(f'/api/sessions/{sid}/register', json={'nickname': 'smoke-test'}).status_code == 409
-        assert api.post(f'/api/sessions/{sid}/rounds/2', json={'record_id': 1, 'proof': 'invalid-proof-value'}).status_code == 403
-        game = api.post('/round1/api/games').json()
+        game = api.post('/round1/api/games', json={'session_id': sid}).json()
         records[1] = game['number']
         for _ in range(3):
             response = api.post(f"/round1/api/games/{game['id']}/ball-size", json={'answer': -999})
@@ -26,7 +46,7 @@ if __name__ == "__main__":
             assert len(response.json()['fallen']) == 0
         assert response.json()['stage'] == 'finished'
         assert api.post(f'/api/sessions/{sid}/rounds/1', json={'record_id': records[1], 'proof': 'wrong-proof-value'}).status_code == 403
-        baseball = api.post('/round2/api/games').json()
+        baseball = api.post('/round2/api/games', json={'session_id': sid}).json()
         answers = [round((p['a']**2+p['b']**2)**.5) for p in baseball['problems']]
         answers[2] = 999
         # Choose collision-free launch times within the game's elapsed window.
@@ -44,8 +64,11 @@ if __name__ == "__main__":
         assert response.status_code == 201, response.text
         assert response.json()['score'] == 20
         records[2] = response.json()['id']
-        basketball_id = str(uuid4())
-        response = api.post('/round3/api/games', json={'submission_id': basketball_id, 'nickname': 'smoke-test', 'rounds': [[{'a': -2, 'b': .1}] * 3] * 3})
+        assert api.post(f'/api/sessions/{sid}/rounds/2', json={'record_id': records[2], 'proof': 'invalid-proof-value'}).status_code == 403
+        response = api.post('/round3/api/games/start', json={'session_id': sid})
+        assert response.status_code == 200, response.text
+        basketball_id = response.json()['submission_id']
+        response = api.post('/round3/api/games', json={'submission_id': basketball_id, 'randomized': True, 'nickname': 'smoke-test', 'rounds': [[{'a': -2, 'b': .1}] * 3] * 3})
         assert response.status_code == 201, response.text
         records[3] = response.json()['id']
         proofs = {1: game['id'], 2: baseball['id'], 3: basketball_id}
@@ -86,17 +109,7 @@ if __name__ == "__main__":
             assert cursor.fetchone()['count'] == 3
         print('PASS: static pages, three game APIs, MySQL storage, all six play orders, retry, final results')
     finally:
-        with connect() as db, db.cursor() as cursor:
-            if sid:
-                cursor.execute('DELETE FROM tournament_registrations WHERE session_id=%s', (sid,))
-                cursor.execute('DELETE FROM session_results WHERE session_id=%s', (sid,))
-                cursor.execute('DELETE FROM game_sessions WHERE id=%s', (sid,))
-            if 1 in records:
-                cursor.execute('DELETE FROM round1_attempts WHERE game_id=%s', (records[1],))
-                cursor.execute('DELETE FROM round1_games WHERE id=%s', (records[1],))
-            for number, table in [(2, 'round2_rankings'), (3, 'round3_game_results')]:
-                if number in records:
-                    if number == 2:
-                        cursor.execute('DELETE FROM round2_verified WHERE record_id=%s', (records[number],))
-                    cursor.execute(f'DELETE FROM {table} WHERE id=%s', (records[number],))
-            db.commit()
+        try:
+            cleanup(connect, sid)
+        finally:
+            api.close()
