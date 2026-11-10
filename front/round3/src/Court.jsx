@@ -242,5 +242,28 @@ export default function Court(props) {
      animation=requestAnimationFrame(frame);
      return () => cancelAnimationFrame(animation);
    }, []);
-  return <canvas ref={ref} width="480" height="250" aria-label={`학교 체육관 옆면. 골대 (${props.level.x}, ${props.level.y}), 출발점 (0, 2). 점선은 예상 궤적입니다.`} />;
+  function aimAt(event) {
+    if (!props.onAim) return;
+    const box = event.currentTarget.getBoundingClientRect();
+    const fit = Math.min(box.width / 960, box.height / 500);
+    const x = (event.clientX - box.left - (box.width - 960 * fit) / 2) / fit;
+    const y = (event.clientY - box.top - (box.height - 500 * fit) / 2) / fit;
+    props.onAim((x - ox) / scale, (oy - y) / verticalScale);
+  }
+  const drag = props.onAim ? {
+    style: { touchAction: 'none', cursor: 'grab' },
+    onPointerDown: event => {
+      if (!event.isPrimary || event.button !== 0) return;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      aimAt(event);
+    },
+    onPointerMove: event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) aimAt(event); },
+    onPointerUp: event => {
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    },
+    onPointerCancel: event => {
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    },
+  } : {};
+  return <canvas ref={ref} {...drag} width="480" height="250" aria-label={`학교 체육관 옆면. 골대 (${props.level.x}, ${props.level.y}), 출발점 (0, 2). 코트를 누르거나 드래그하여 꼭짓점을 조절할 수 있습니다. 점선은 예상 궤적입니다.`} />;
 }
