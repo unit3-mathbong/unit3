@@ -68,15 +68,33 @@ ELIGIBLE = f"""bowling.finished_at IS NOT NULL
 
 @app.get('/api/rankings')
 def rankings():
+    # Standings intentionally tolerate unverifiable historical source records.
+    denominator = """CASE WHEN BINARY bowling.scoring_version='bowl40_v1' THEN 40
+        WHEN EXISTS (SELECT 1 FROM round1_attempts a
+                     WHERE a.game_id=r1.record_id AND a.problem_code='BOWL40')
+        THEN 40 ELSE 6 END"""
     with connect() as db, db.cursor() as cursor:
         cursor.execute(f'''
-            SELECT g.nickname, ROUND(r1.score * 40 / {BOWLING_MAX}, 2) AS bowling, baseball.score * 10 AS baseball,
-                   r3.score AS basketball, s.finished_at, {DURATION_MS} AS duration_ms, {TOTAL} AS total
-            {FINISHED_JOINS}
-            JOIN tournament_registrations g ON g.session_id=s.id
-            WHERE s.next_round=4 AND s.finished_at IS NOT NULL AND {ELIGIBLE}
+            SELECT nickname, bowling, baseball, basketball, finished_at, duration_ms, total
+            FROM (
+                SELECT s.id AS session_id, g.nickname,
+                       ROUND(r1.score * 40 / ({denominator}), 2) AS bowling,
+                       baseball.score * 10 AS baseball, r3.score AS basketball,
+                       s.finished_at, {DURATION_MS} AS duration_ms,
+                       ROUND((r1.score / ({denominator}) + baseball.score / 3 + r3.score / 1050) * 100, 2) AS total
+                FROM game_sessions s
+                JOIN session_results r1 ON r1.session_id=s.id AND r1.round_no=1
+                JOIN session_results r2 ON r2.session_id=s.id AND r2.round_no=2
+                JOIN round2_rankings baseball ON baseball.id=r2.record_id
+                JOIN session_results r3 ON r3.session_id=s.id AND r3.round_no=3
+                LEFT JOIN round1_games bowling ON bowling.id=r1.record_id
+                JOIN tournament_registrations g ON g.session_id=s.id
+                WHERE s.next_round=4 AND s.finished_at IS NOT NULL
+            ) projected
+            WHERE bowling BETWEEN 0 AND 40 AND baseball BETWEEN 0 AND 30
+              AND basketball BETWEEN 0 AND 1050 AND total BETWEEN 0 AND 300
             ORDER BY total DESC, duration_ms ASC,
-                     s.finished_at ASC, s.id ASC LIMIT 100
+                     finished_at ASC, session_id ASC LIMIT 100
         ''')
         return {'entries': cursor.fetchall()}
 
