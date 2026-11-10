@@ -39,6 +39,25 @@ def test_start_returns_visitor_number_and_question(client):
     assert "cm" in body["problem"]["question"]
 
 
+def test_three_strikes_and_retries_never_exceed_forty(client, monkeypatch):
+    saves = []
+    monkeypatch.setattr(main.db, 'save_bowl', lambda *args: saves.append(args))
+    monkeypatch.setattr(main, 'simulate', lambda aim, diameter, rack: {'fallen': rack})
+    body = start(client)
+    game_id = body['id']
+    problem = main.sessions[game_id].game.problem
+    client.post(f'/api/games/{game_id}/ball-size', json={'answer': problem.answer})
+    for turn in range(1, 4):
+        payload = {'aim': 53, 'turn': turn}
+        response = client.post(f'/api/games/{game_id}/bowl', json=payload)
+        assert response.status_code == 200
+        assert response.json()['score'] == 10 + turn * 10
+        retry = client.post(f'/api/games/{game_id}/bowl', json=payload)
+        assert retry.json() == response.json()
+        assert len(saves) == turn
+    assert client.post(f'/api/games/{game_id}/bowl', json={'aim': 53, 'turn': 4}).status_code == 422
+
+
 def test_split_question_gives_the_stage_one_ball_by_circumference(client):
     body = start(client)
     problem = main.sessions[body["id"]].game.problem

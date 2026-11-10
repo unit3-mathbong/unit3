@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { BallProblem } from "../types";
-import schoolAisle from "../../../shared/school-aisle.png";
+import schoolAisle from "../../../shared/school-aisle.webp";
 import { AttemptCounter } from "./AttemptCounter";
 import { NumberAnswerForm } from "./NumberAnswerForm";
 

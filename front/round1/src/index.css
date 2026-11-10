@@ -1,5 +1,9 @@
 @import "tailwindcss";
-@import "galmuri/dist/galmuri.css";
+@font-face {
+  font-family: "Galmuri11";
+  src: url("galmuri/dist/Galmuri11.woff2") format("woff2");
+  font-display: swap;
+}
 
 .bowling-play{width:100%;max-width:640px;margin:auto;text-align:center}
 .bowling-play h2{font-size:22px}.bowling-play p{line-height:1.7;margin:8px 0}

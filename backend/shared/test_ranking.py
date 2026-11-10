@@ -1,5 +1,31 @@
 from contextlib import contextmanager
+import sqlite3
+import pytest
 import main
+
+
+@pytest.mark.parametrize('score,ball_points,marker,expected', [
+    (6, 3, False, 40),
+    (3, 0, False, 20),
+    (13, 10, False, 13),
+    (10, 10, False, 10),
+    (40, 10, True, 40),
+    (3, 0, True, 3),
+    (0, 0, True, 0),
+])
+def test_bowling_scale_handles_legacy_and_current_records(score, ball_points, marker, expected):
+    with sqlite3.connect(':memory:') as db:
+        db.executescript('''
+            CREATE TABLE session_results (record_id INTEGER, score INTEGER);
+            CREATE TABLE round1_games (id INTEGER, ball_points INTEGER);
+            CREATE TABLE round1_attempts (game_id INTEGER, problem_code TEXT);
+        ''')
+        db.execute('INSERT INTO session_results VALUES (1, ?)', (score,))
+        db.execute('INSERT INTO round1_games VALUES (1, ?)', (ball_points,))
+        if marker:
+            db.execute("INSERT INTO round1_attempts VALUES (1, 'BOWL40')")
+        actual = db.execute(f'SELECT r1.score * 40.0 / {main.BOWLING_MAX} FROM session_results r1').fetchone()[0]
+        assert actual == expected
 
 
 def test_rank_query_uses_elapsed_time_and_compatible_score_scales(monkeypatch):

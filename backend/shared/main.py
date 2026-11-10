@@ -45,7 +45,9 @@ install(app, connect)
 
 
 # Shared by the ranking table and the final screen so both use one 300-point scale.
-BOWLING_MAX = """CASE WHEN EXISTS (
+BOWLING_MAX = """CASE WHEN r1.score > 6 OR EXISTS (
+    SELECT 1 FROM round1_games g WHERE g.id=r1.record_id AND g.ball_points=10
+) OR EXISTS (
     SELECT 1 FROM round1_attempts a WHERE a.game_id=r1.record_id AND a.problem_code='BOWL40'
 ) THEN 40 ELSE 6 END"""
 TOTAL = f'ROUND((r1.score / {BOWLING_MAX} + baseball.score / 3 + r3.score / 1050) * 100, 2)'

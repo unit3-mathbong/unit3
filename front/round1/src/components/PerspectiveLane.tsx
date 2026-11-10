@@ -1,7 +1,7 @@
 import type { PointerEvent } from 'react';
 import type { BowlResult, SplitProblem } from '../types';
 import { cmToPct, laneWidthPct, pctToCm } from '../lane';
-import aisle from '../../../shared/school-aisle.png';
+import aisle from '../../../shared/school-aisle.webp';
 
 // The floor projection shares the aisle's vanishing point with the original lane.
 function projectLane(x: number, y: number) {

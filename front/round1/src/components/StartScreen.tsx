@@ -1,4 +1,4 @@
-import schoolAisle from "../../../shared/school-aisle.png";
+import schoolAisle from "../../../shared/school-aisle.webp";
 
 interface StartScreenProps {
   onStart: () => void;

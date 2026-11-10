@@ -8,7 +8,7 @@ const X = x => ox + x * scale;
 const verticalScale = 40;
 const Y = y => oy - y * verticalScale;
 const gymBackground = new Image();
-gymBackground.src = '/basketball-bg.png';
+gymBackground.src = '/basketball-bg.webp';
 
 function draw(ctx, { level, a, b, valid, ball, contacts = [], history, grid, defenderTime = 0 }) {
   const rect = (x, y, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };

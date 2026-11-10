@@ -1,5 +1,5 @@
 import { BALL_START_TOP_PCT, LANE_WIDTH_CM, PIN_POSITIONS, PIN_RADIUS_CM, cmToPct, laneWidthPct } from "../lane";
-import schoolAisle from "../../../shared/school-aisle.png";
+import schoolAisle from "../../../shared/school-aisle.webp";
 
 interface LaneViewProps {
   pinShift?: number;

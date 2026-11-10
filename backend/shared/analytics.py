@@ -80,7 +80,9 @@ def install(app, connect):
             c.execute('''SELECT s.id, s.started_at, s.finished_at, s.next_round,
                          GREATEST(0, TIMESTAMPDIFF(MICROSECOND, s.started_at,
                              COALESCE(s.finished_at, CURRENT_TIMESTAMP(3))) DIV 1000) AS duration_ms,
-                         ROUND((COALESCE(r1.score / CASE WHEN EXISTS (
+                         ROUND((COALESCE(r1.score / CASE WHEN r1.score > 6 OR EXISTS (
+                             SELECT 1 FROM round1_games g WHERE g.id=r1.record_id AND g.ball_points=10
+                         ) OR EXISTS (
                              SELECT 1 FROM round1_attempts a
                              WHERE a.game_id=r1.record_id AND a.problem_code='BOWL40'
                          ) THEN 40 ELSE 6 END, 0)

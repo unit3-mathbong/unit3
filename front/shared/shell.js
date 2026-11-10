@@ -99,11 +99,12 @@ selection.querySelectorAll('button').forEach(button => {
     selection.querySelectorAll('button').forEach(item => { item.disabled = true; });
     try {
       round = selected;
+      // Load the selected game while its introduction is visible.
+      game.src = `/round${round}/`;
       await explain(`round${round}`);
       selection.hidden = true;
       game.hidden = false;
       document.querySelector('#progress').textContent = `${names[round - 1]} · ${finishedRounds.size} / 3 완료`;
-      game.src = `/round${round}/`;
       buddy.show(round);
       window.scrollTo({top:0,behavior:'instant'});
       game.focus({preventScroll:true});
