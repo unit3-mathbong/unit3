@@ -95,6 +95,23 @@ async function show() {
   });
   selection.querySelector('button:not([hidden])')?.focus();
 }
+// 장소 선택 화면 단풍이를 누르면 좌우로 돈다. 연타 n번째는 n*2바퀴를 직전보다 1.1배 빠르게(25중첩까지) 돌고,
+// 남은 바퀴가 줄수록 느려진다. 끝까지 돌면 초기화.
+let spin = null;
+selection.querySelector('.selection-guide img').onclick = event => {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const count = Math.min(25, (spin?.count ?? 0) + 1);
+  // 돌던 각도에서 이어 돈다. 0에서 다시 시작하면 누를 때마다 튄다.
+  const from = spin ? (spin.from + (spin.to - spin.from) * (spin.anim.effect.getComputedTiming().progress ?? 1)) % 360 : 0;
+  const to = count * 720;
+  spin?.anim.cancel();
+  const anim = event.currentTarget.animate(
+    { transform: [`rotateY(${from}deg)`, `rotateY(${to}deg)`] },
+    { duration: count * 2 / (2.5 * 1.1 ** (count - 1)) * 1000, easing: 'ease-out' },
+  );
+  anim.onfinish = () => { spin = null; };
+  spin = { count, from, to, anim };
+};
 selection.querySelectorAll('button').forEach(button => {
   button.onclick = async () => {
     const selected = Number(button.dataset.round);
