@@ -33,6 +33,8 @@ it.each([
   expect(parseFloat(ball.style.width)).toBeCloseTo(visible * 76 / 105);
   const diameterText = screen.getByText(/^공 지름 .*cm · 핀 지름 12cm$/).textContent!;
   expect(Number(diameterText.match(/^공 지름 ([\d.]+)cm/)![1])).toBeCloseTo(expected);
+  expect(diameterText).toMatch(/^공 지름 \d+\.\d(?!\d)cm/); // 20 * .66 = 13.200000000000001 꼬리 금지
+  expect(screen.getByText(/1단계 공\(지름 20cm\)/)).toBeTruthy();
   expect(problem.ball_diameter).toBe(20);
 });
 

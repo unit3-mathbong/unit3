@@ -114,6 +114,6 @@ export function BowlingPlay({ problem, gameId, number, onRestart }: { problem: S
       </div>
       {error && <p role="alert">{error}</p>}
     </div>
-    <details className="pin-coordinates" key={turn}><summary>조준하는 법 · 핀 좌표</summary><p>레인을 좌우로 드래그하거나 공의 X좌표를 1cm씩 옮겨 출발 위치를 정하세요. 충돌 전까지 X좌표를 유지하며 앞으로 굴러가요. 격자는 10cm 간격이에요.</p><p>공의 가장자리가 레인 밖에 있으면 거터, 0점이에요.</p><p>공 지름 {playDiameter}cm · 핀 지름 {problem.pin_diameter ?? 12}cm</p><div>{pins.map(pin => <span key={pin.id}>{pin.id}번 ({pin.x}, {pin.y})</span>)}</div><p>좌표는 (x, y)예요. 왼쪽 아래가 원점이고, y는 앞쪽 거리예요.</p></details>
+    <details className="pin-coordinates" key={turn}><summary>조준하는 법 · 핀 좌표</summary><p>레인을 좌우로 드래그하거나 공의 X좌표를 1cm씩 옮겨 출발 위치를 정하세요. 충돌 전까지 X좌표를 유지하며 앞으로 굴러가요. 격자는 10cm 간격이에요.</p><p>공의 가장자리가 레인 밖에 있으면 거터, 0점이에요.</p><p>공 지름 {playDiameter.toFixed(1)}cm · 핀 지름 {problem.pin_diameter ?? 12}cm</p><p>게임에서는 1단계 공(지름 {problem.ball_diameter}cm)을 조금 줄여서 굴려요.</p><div>{pins.map(pin => <span key={pin.id}>{pin.id}번 ({pin.x}, {pin.y})</span>)}</div><p>좌표는 (x, y)예요. 왼쪽 아래가 원점이고, y는 앞쪽 거리예요.</p></details>
   </div>;
 }
