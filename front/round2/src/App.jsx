@@ -314,7 +314,7 @@ function App({ screen: controlledScreen, onScreenChange }) {
       if (Number(answer) === problem.answer) setScore((value) => value + (hit ? 5 : 10));
       const points = Number(answer) === problem.answer ? (hit ? 5 : 10) : 0;
       if (correct) buddy(round === problems.length - 1 ? 'perfect' : 'cheer');
-      else buddy('fail', hit ? undefined : Number(answer) < problem.answer ? 'short' : 'long');
+      else buddy('fail', hit ? 'blocked' : Number(answer) < problem.answer ? 'short' : 'long');
       juice.current?.kill();
       juice.current = playScoreJuice({ board: headerRef.current, score: scoreRef.current, gain: gainRef.current, from: score, to: score + points });
     }, 1900);

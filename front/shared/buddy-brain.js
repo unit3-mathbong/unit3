@@ -25,6 +25,9 @@ export function pickLine(pool, state, now, mood, random = Math.random, force = f
   return options[Math.min(options.length - 1, Math.floor(random() * options.length))];
 }
 
+/** 원인이 붙은 오답은 연속으로 틀린 횟수만큼 뒤쪽(더 큰 힌트) 대사를 고른다. */
+export const hintLine = (pool, streak) => pool[Math.min(streak, pool.length - 1)] ?? null;
+
 /** 조준 상태로 이만큼 아무 일도 없으면 인사하고 밖으로 나간다. 사건 기분은 금세 지나가므로 뺀다. */
 export const shouldLeave = (mood, idleMs) => (mood === 'aim' || mood === 'last') && idleMs >= LEAVE_MS;
 

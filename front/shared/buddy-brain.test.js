@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import {
   MAX_OFFSCREEN_MS,
-  nextTarget, patrolOffscreen, patrolStep, pickLine, pickPool, poseFor, shouldLeave, tossStep, walkDuration,
+  hintLine, nextTarget, patrolOffscreen, patrolStep, pickLine, pickPool, poseFor, shouldLeave, tossStep, walkDuration,
 } from './buddy-brain.js';
 // 숫자는 전부 buddy-tune.js에 있다. 이 테스트가 그 파일의 불변식을 지킨다.
 import {
@@ -50,7 +50,7 @@ test('후보가 하나뿐이면 반복이라도 말한다', () => {
 });
 
 test('pickPool은 실패 원인별로 갈리고 모르는 원인은 공용으로 떨어진다', () => {
-  assert.equal(pickPool(LINES, 2, 'fail', 'short')[0], '빗변은 두 변 중 어느 쪽보다도 길다옹.');
+  assert.equal(pickPool(LINES, 2, 'fail', 'short')[0], '대각선은 가로, 세로보다 길다옹.');
   assert.notDeepEqual(pickPool(LINES, 3, 'fail', 'defender'), pickPool(LINES, 3, 'fail', 'ceiling'));
   assert.deepEqual(pickPool(LINES, 3, 'fail', undefined), LINES.common.fail);
   assert.deepEqual(pickPool(LINES, 1, 'held'), LINES.common.held);
@@ -59,6 +59,16 @@ test('pickPool은 실패 원인별로 갈리고 모르는 원인은 공용으로
   assert.deepEqual(pickPool(LINES, 1, 'aim', 'formula'), ['원 둘레의 공식은 2 × 원주율 × 반지름이다옹.']);
   assert.deepEqual(pickPool(LINES, 1, 'aim'), LINES[1].aim.default);
   assert.deepEqual(pickPool(LINES, 1, 'aim', '없는원인'), LINES[1].aim.default);
+});
+
+test('연속으로 틀릴수록 뒤쪽(더 큰) 힌트가 나오고 끝에서 멈춘다', () => {
+  const pool = ['작은', '중간', '큰'];
+  assert.deepEqual([0, 1, 2, 3, 9].map(streak => hintLine(pool, streak)), ['작은', '중간', '큰', '큰', '큰']);
+  assert.equal(hintLine([], 0), null);
+  // 라운드별 원인 풀은 전부 3단계여야 단계가 게임마다 같은 속도로 커진다.
+  for (const round of [1, 2, 3]) {
+    for (const [why, lines] of Object.entries(LINES[round].fail)) assert.equal(lines.length, 3, `${round}.fail.${why}`);
+  }
 });
 
 test('모든 대사가 한 줄 한 문장이고 28자를 넘지 않는다', () => {

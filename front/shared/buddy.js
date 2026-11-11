@@ -3,7 +3,7 @@
 import { LINES } from './buddy-lines.js?v=danpoong-4';
 import {
   MAX_OFFSCREEN_MS,
-  patrolOffscreen, patrolStep, pickLine, pickPool, poseFor, shouldLeave, tossStep, walkDuration,
+  hintLine, patrolOffscreen, patrolStep, pickLine, pickPool, poseFor, shouldLeave, tossStep, walkDuration,
 } from './buddy-brain.js?v=danpoong-4';
 import {
   BASE_VIEWPORT, BUBBLE_MS, DIZZY_MS, EDGE, IDLE_YAWN_MS, LEAVE_SPEED_MUL, MAX_CATCH_UP,
@@ -45,6 +45,7 @@ let bx = 0, by = 0, face = 1;
 let patrol = { phase: 'roam', until: 0, x: 0.5, side: -1 };
 let currentPose = '', currentSprite = '';
 let lastLine = '', lastSpokenAt = -Infinity, idleSince = 0;
+let failStreak = 0;   // 연속 오답 수. 클수록 큰 힌트를 말하고, 성공하면 0으로 돌아간다
 let override = null, drag = null, toss = null;
 let offscreenSince = 0;
 let logicTimer = 0, watchTimer = 0, raf = 0, bubbleTimer = 0, typeTimer = 0, bumpTimer = 0;
@@ -172,7 +173,10 @@ function positionBubble() {
 }
 
 function say(key, force = false) {
-  const line = pickLine(pickPool(LINES, round, key, why), { lastLine, lastSpokenAt }, Date.now(), key, Math.random, force);
+  const pool = pickPool(LINES, round, key, why);
+  const line = key === 'fail' && why
+    ? hintLine(pool, failStreak++)
+    : pickLine(pool, { lastLine, lastSpokenAt }, Date.now(), key, Math.random, force);
   if (!line) return;
   lastLine = line;
   lastSpokenAt = Date.now();
@@ -422,6 +426,7 @@ function stopToss() {
 
 export function show(nextRound) {
   round = Number(nextRound) || 1;
+  failStreak = 0;
   if (!enabled) return;
   build();
   visible = true;
@@ -464,6 +469,7 @@ export function signal(nextMood, nextWhy) {
   mood = nextMood;
   why = nextWhy ?? null;
   if (changed) idleSince = performance.now();
+  if (mood === 'cheer' || mood === 'perfect') failStreak = 0;
   if (drag || toss) return;   // 집혀 있거나 날아가는 중엔 포즈를 안 뺏는다
   // 기분이 바뀌는 순간이 곧 '다음 문제' 또는 '플레이어가 뭘 했다'다. 나가 있었으면 데려온다.
   if (changed && away) { away = false; leaveWalkAt = 0; }

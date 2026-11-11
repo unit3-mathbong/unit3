@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Court from './Court';
-import { simulateShot, impactPoints, rounds as defaultRounds } from './physics';
+import { simulateShot, impactPoints, height, rounds as defaultRounds } from './physics';
 import { request } from './api';
 import { prepareGame } from './prepareGame';
 import { fromVertex, snapVertex } from './vertex';
@@ -19,11 +19,12 @@ const buddy = (mood, why) => {
 
 // 수비수와 천장은 솔버에서 둘 다 kind:'wall'이다. physics.js는 서버와 공유하므로
 // 건드리지 않고, 접촉 높이로만 가른다. 천장 장애물의 아랫면은 7 이상이다.
-function failCause(outcome, level) {
+function failCause(outcome, level, a, b) {
   const wall = outcome.contacts?.find(hit => hit.kind === 'wall');
   if (wall) return wall.y < 6 ? 'defender' : 'ceiling';
   if (outcome.rimHit || outcome.bank) return 'rim';
-  return outcome.end < level.x ? 'short' : 'long';
+  // 멈춘 자리(outcome.end)로 가르면 골대 밑으로 지나간 공도 long이 된다. 골대 x에서의 높이로 가른다.
+  return height(level.x, a, b) < level.y ? 'short' : 'long';
 }
 
 
@@ -124,7 +125,7 @@ export default function App() {
       const bonus = !outcome.success ? 0 : outcome.deflected ? base / 2 : base + (outcome.perfect ? 50 : 0);
       setGame(g => ({ ...g, phase: done ? 'round-end' : 'aim', points: g.points + bonus, goals: g.goals + Number(outcome.success), ball: done ? ball : null, history: outcome.success ? g.history : [...g.history, shot], results: done ? [...g.results, outcome.success] : g.results, roundPoints: done ? [...g.roundPoints, bonus] : g.roundPoints, message: outcome.success ? outcome.deflected ? `맞고 들어갔어요! +${bonus}점. 조준대로 들어가면 ${base}점이에요.` : `${outcome.perfect ? '퍼펙트 스위시!' : outcome.bank ? '뱅크 슛 성공!' : '슛 성공!'} +${bonus}점. 멋진 포물선이에요.` : `${outcome.reason} ${done ? '이번 라운드가 끝났어요.' : `남은 기회 ${3 - attempt}번.`}` }));
       if (outcome.success) buddy(outcome.perfect ? 'perfect' : 'cheer');
-      else buddy('fail', failCause(outcome, level));
+      else buddy('fail', failCause(outcome, level, +a, +b));
       // 실패는 기회가 남아 있어 득점 이벤트가 아니다. 들어간 순간에만 점수판을 굴린다.
       if (bonus) {
         if (gain.current) gain.current.textContent = `+${bonus}`;
