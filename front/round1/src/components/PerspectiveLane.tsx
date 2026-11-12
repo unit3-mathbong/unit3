@@ -1,7 +1,9 @@
 import type { PointerEvent } from 'react';
 import type { BowlResult, SplitProblem } from '../types';
-import { cmToPct, laneWidthPct, pctToCm } from '../lane';
+import { cmToPct, firstHit, laneWidthPct, pctToCm } from '../lane';
 import aisle from '../../../shared/school-aisle.webp';
+
+const HINT_CM = 25; // 튕김 방향 선 길이
 
 // The floor projection shares the aisle's vanishing point with the original lane.
 function projectLane(x: number, y: number) {
@@ -43,12 +45,15 @@ export function PerspectiveLane({ pins, diameter, aim, result, elapsed, view = '
     return { ...body, x: previous.x + (body.x - previous.x) * mix, y: previous.y + (body.y - previous.y) * mix,
       tilt: previous.tilt + (body.tilt - previous.tilt) * mix };
   }) : [{ id: 0, x: aim, y: 0, tilt: 0, angle: 0 }, ...pins.map(pin => ({ ...pin, tilt: 0, angle: 0 }))];
+  const hint = result ? null : firstHit(pins, aim, diameter);
   if (view === 'top') return <svg {...topDrag} className={`top-lane ${topDrag.className ?? ''}`} viewBox="-18 -20 145 190" role="img" aria-label="위에서 본 볼링 좌표평면, 10cm 격자">
     <rect x="0" y="0" width="105" height="140" fill="#fff3d5" />
     {Array.from({length:11},(_,i)=>i*10).map(x=><g key={`x${x}`}><path className="lane-grid-line" d={`M${x} 0V140`} /><text x={x} y="150" textAnchor="middle">{x}</text></g>)}
     {Array.from({length:15},(_,i)=>i*10).map(y=><g key={`y${y}`}><path className="lane-grid-line" d={`M0 ${140-y}H105`} /><text x="-3" y={142-y} textAnchor="end">{y}</text></g>)}
     <path className="lane-axis" d="M0 0V140H110" /><text x="110" y="151">X</text><text x="-4" y="-6">Y</text>
     {!result && <path className="lane-trajectory" d={`M${aim} 140V0`} />}
+    {/* 처음 맞는 핀 하나가 튕기는 방향. 핀보다 먼저 그려 핀 그림 뒤에 깔린다. */}
+    {hint && <line className="pin-hint" x1={hint.x} y1={140 - hint.y} x2={hint.x + hint.dx * HINT_CM} y2={140 - hint.y - hint.dy * HINT_CM} />}
     {bodies.map(body=><g key={body.id} transform={`translate(${body.x} ${140-body.y})`}>
       {body.id===0 ? <circle r={diameter/2} fill="#245e89" stroke="#193d57" strokeWidth=".8" /> : <g transform={`rotate(${body.tilt * 85})`}><rect x="-5" y="-6" width="10" height="12" fill="#fffdf4" stroke="#193d57" strokeWidth=".8" /><path d="M-5 -3H5M0 -6V6" stroke="#39965b" strokeWidth="2" /></g>}
       <text textAnchor="middle" y="1.5" fill={body.id===0?'white':'#193d57'}>{body.id===0?'공':body.id}</text>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cmToPct, knockedPins, laneWidthPct, pctToCm } from "./lane";
+import { cmToPct, firstHit, knockedPins, laneWidthPct, pctToCm } from "./lane";
 
 describe("laneWidthPct", () => {
   it("collapses at the vanishing row", () => {
@@ -85,5 +85,38 @@ describe("knockedPins", () => {
   ])("moves pin centers by a signed shift of %s cm", (shift, ballX) => {
     expect(knockedPins([5], ballX, 20)).toEqual([]);
     expect(knockedPins([5], ballX, 20, shift)).toEqual([5]);
+  });
+});
+
+describe("firstHit", () => {
+  const rack = Array.from({ length: 4 }, (_, row) => Array.from({ length: row + 1 }, (_, column) => (
+    { id: row * (row + 1) / 2 + column + 1, x: 53 + (column - row / 2) * 20, y: 70 + row * 18 }
+  ))).flat();
+  const only = (...ids: number[]) => rack.filter(pin => ids.includes(pin.id));
+
+  it("sends the head pin straight back on a centred throw", () => {
+    expect(firstHit(rack, 53, 20)).toMatchObject({ id: 1, dx: 0, dy: 1 });
+  });
+
+  it("deflects the first pin away from the ball's side", () => {
+    const hit = firstHit(rack, 50, 20)!;
+    expect(hit.id).toBe(1);
+    expect(hit.dx).toBeGreaterThan(0);
+    expect(Math.hypot(hit.dx, hit.dy)).toBeCloseTo(1);
+  });
+
+  it("picks the nearest pin along the path, not every pin the ball reaches", () => {
+    expect(firstHit(only(5, 7), 20, 20)?.id).toBe(7);
+    expect(firstHit(rack, 43, 20)?.id).toBe(1);
+  });
+
+  it("keeps a single pin when two are struck at once", () => {
+    expect(firstHit(only(4, 5, 7), 43, 20)?.id).toBe(4);
+  });
+
+  it("returns nothing for a miss or a gutter ball", () => {
+    expect(firstHit(only(5, 7), 90, 20)).toBeNull();
+    expect(firstHit(rack, 5, 20)).toBeNull();
+    expect(firstHit(rack, 100, 20)).toBeNull();
   });
 });

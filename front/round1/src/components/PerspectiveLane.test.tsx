@@ -187,3 +187,24 @@ it('starts the ball at the selected X and extends its guide through the lane', (
 it.each([0, 37, 53, 105])('maps a drag at the ball row back to %i cm', x => {
   expect(pctToCm(cmToPct(x, BALL_START_TOP_PCT))).toBeCloseTo(x);
 });
+
+it('hints where the first struck pin flies, in the top view only and behind the pins', () => {
+  const pins = [{ id: 1, x: 53, y: 70 }, { id: 2, x: 43, y: 88 }, { id: 3, x: 63, y: 88 }];
+  const top = render(<PerspectiveLane {...lane} view="top" pins={pins} aim={50} result={null} elapsed={0} />);
+  const hints = top.container.querySelectorAll('.pin-hint');
+  expect(hints).toHaveLength(1);
+  expect(Number(hints[0].getAttribute('x1'))).toBe(53);
+  expect(Number(hints[0].getAttribute('x2'))).toBeGreaterThan(53);
+  // SVG는 문서 순서대로 그린다: 선이 핀보다 앞에 있어야 핀 그림 뒤에 깔린다.
+  const pin = top.container.querySelector('g[transform^="translate(53 "]')!;
+  expect(hints[0].compareDocumentPosition(pin) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  top.unmount();
+
+  const thrown = { aim: 50, fallen: [], points: 0, turn: 1, stage: 'playing', pins_total: 3 } as BowlResult;
+  const after = render(<PerspectiveLane {...lane} view="top" pins={pins} aim={50} result={thrown} elapsed={0} />);
+  expect(after.container.querySelector('.pin-hint')).not.toBeInTheDocument();
+  after.unmount();
+
+  const perspective = render(<PerspectiveLane {...lane} pins={pins} aim={50} result={null} elapsed={0} />);
+  expect(perspective.container.querySelector('.pin-hint')).not.toBeInTheDocument();
+});
