@@ -12,6 +12,9 @@ body #cat-guide-layer[data-place="round1"] #cat-guide{bottom:clamp(28px,8dvh,80p
 #cat-guide p{font-size:16px;line-height:1.9;margin:18px 0;min-height:6em;overflow-wrap:anywhere}
 #cat-guide img{width:264px;height:180px;object-fit:contain;image-rendering:auto;filter:drop-shadow(5px 6px 0 #102c4870);transform-origin:50% 60%;backface-visibility:visible}
 #cat-guide button{min-height:44px;padding:10px 16px;font-size:14px;background:#54cc52;color:#193d57}
+#cat-guide #cat-guide-skip{position:absolute;top:10px;right:10px;width:auto;min-height:44px;padding:0 12px;font-size:13px;background:none;border:0;box-shadow:none;color:#456272;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+#cat-guide #cat-guide-skip:hover{color:#193d57}
+#cat-guide #cat-guide-skip[hidden]{display:none}
 @keyframes cat-arrive{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:600px){#cat-guide{right:8px;bottom:12px;width:calc(100% - 16px);grid-template-columns:minmax(0,1fr) 100px;gap:14px}#cat-guide img{width:100px;height:auto}#cat-guide>div{padding:16px}#cat-guide strong{font-size:16px}#cat-guide p{font-size:14px}#cat-guide button{font-size:12px;width:100%}}
 
@@ -24,6 +27,7 @@ body #cat-guide-layer[data-place="round1"] #cat-guide{bottom:clamp(28px,8dvh,80p
  #cat-guide img{display:block;width:250px;height:171px;margin:31px auto 2px}
  #cat-guide p{min-height:0;font-size:14px;line-height:1.8;margin:12px 0}
  #cat-guide button{min-height:48px;width:100%}
+ #cat-guide #cat-guide-skip{top:2px;right:4px;font-size:12px}
 }
 @media(max-height:500px) and (orientation:landscape){#cat-guide{display:grid;grid-template-columns:minmax(0,1fr) 250px minmax(0,1fr);gap:8px}#cat-guide>div{margin-bottom:15px}#cat-guide img{margin:0 0 2px}}
 @media(max-height:500px) and (max-width:640px) and (orientation:landscape){#cat-guide{grid-template-columns:minmax(0,1fr) 250px}}

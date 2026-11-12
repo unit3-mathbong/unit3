@@ -28,7 +28,9 @@ speech.append(typed,untyped,srSpeech);
 const TYPE_MS=40;
 const progress=document.createElement('small');
 const next=document.createElement('button');next.type='button';next.autofocus=true;
-bubble.append(title,progress,speech,next);characterPanel.append(bubble,image);guide.append(characterPanel);document.body.append(guide);
+// 건너뛰기는 Esc와 같다: 남은 대사 없이 닫고 다음 단계로 넘긴다. '다음' 연타에 안 걸리게 반대편 구석에 둔다.
+const skip=document.createElement('button');skip.type='button';skip.id='cat-guide-skip';skip.textContent='건너뛰기 ≫';skip.onclick=()=>guide.close();
+bubble.append(title,skip,progress,speech,next);characterPanel.append(bubble,image);guide.append(characterPanel);document.body.append(guide);
 let place='',index=0,complete=null;
 let turning=false,turnAnimation=null,turnGeneration=0,turnTarget=0,typeTimer=null;
 function showText(text,count){typed.textContent=text.slice(0,count);untyped.textContent=text.slice(count);}
@@ -56,6 +58,7 @@ function renderText(type=true){
   typeTimer=setInterval(()=>{showText(text,++count);if(count>=text.length){clearInterval(typeTimer);typeTimer=null;}},TYPE_MS);
  }
  progress.textContent=`${index+1} / ${stories[place].length}`;
+ skip.hidden=index===stories[place].length-1;
  next.textContent=index===stories[place].length-1?(place.startsWith('round')?'설명 끝! 게임 시작':'좋아, 준비됐어!'):'다음 설명 →';
 }
 next.onclick=async()=>{

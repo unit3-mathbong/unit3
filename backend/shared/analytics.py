@@ -3,7 +3,7 @@ import os
 import secrets
 from uuid import UUID
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 
 from admin_detail import install as install_admin_detail
@@ -116,9 +116,24 @@ def install(app, connect):
         return {'ok': True}
 
     @router.get('/api/admin/stats')
-    def stats(authorization: str = Header(default='')):
+    def stats(page: int = Query(default=1, ge=1), hide_stale: bool = True,
+              authorization: str = Header(default='')):
         authorize(authorization)
+        return stats_data(page, hide_stale)
+
+    @router.get('/api/admin/export')
+    def export(hide_stale: bool = True, authorization: str = Header(default='')):
+        authorize(authorization)
+        return stats_data(None, hide_stale)
+
+    def stats_data(page, hide_stale):
         with connect() as db, db.cursor() as c:
+            where, params = '', ()
+            if hide_stale:
+                # Freeze the boundary so count and rows use the same cutoff.
+                c.execute('SELECT CURRENT_TIMESTAMP(3) - INTERVAL 6 HOUR cutoff')
+                params = (c.fetchone()['cutoff'],)
+                where = ' WHERE NOT (s.finished_at IS NULL AND s.started_at < %s)'
             c.execute('SELECT COUNT(*) visits, COUNT(DISTINCT visitor_id) visitors FROM exhibition_visits')
             result = c.fetchone()
             c.execute('''SELECT COUNT(*) starts, COALESCE(SUM(next_round=4),0) completions,
@@ -135,6 +150,15 @@ def install(app, connect):
                          COUNT(DISTINCT visitor_id) visitors FROM exhibition_visits
                          GROUP BY day ORDER BY day DESC LIMIT 30''')
             result['days'] = c.fetchall()
+            limit = ''
+            if page is not None:
+                c.execute('SELECT COUNT(*) total FROM game_sessions s' + where, params)
+                total = c.fetchone()['total']
+                total_pages = max(1, (total + 99) // 100)
+                page = min(page, total_pages)
+                result['pagination'] = dict(page=page, page_size=100, total=total,
+                                            total_pages=total_pages)
+                limit = ' LIMIT %s OFFSET %s'
             c.execute('''SELECT s.id, s.started_at, s.finished_at, s.next_round,
                          GREATEST(0, TIMESTAMPDIFF(MICROSECOND, s.started_at,
                              COALESCE(s.finished_at, CURRENT_TIMESTAMP(3))) DIV 1000) AS duration_ms,
@@ -151,7 +175,8 @@ def install(app, connect):
                          LEFT JOIN session_results r2 ON r2.session_id=s.id AND r2.round_no=2
                          LEFT JOIN round2_rankings b ON b.id=r2.record_id
                          LEFT JOIN session_results r3 ON r3.session_id=s.id AND r3.round_no=3
-                         ORDER BY s.started_at DESC, s.id DESC LIMIT 100''')
+                         ''' + where + ' ORDER BY s.started_at DESC, s.id DESC' + limit,
+                      params + ((100, (page - 1) * 100) if page is not None else ()))
             result['logs'] = c.fetchall()
             c.execute('SELECT UTC_TIMESTAMP() updated_at')
             result.update(c.fetchone())
