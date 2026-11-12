@@ -1,6 +1,7 @@
 
-import { explain } from './guide.js?v=danpoong-8';
-import * as buddy from './buddy.js?v=danpoong-4';
+import { explain } from './guide.js?v=danpoong-9';
+import * as buddy from './buddy.js?v=danpoong-5';
+import { track } from './track.js';
 
 const names = ['볼링', '야구', '농구'];
 const maxScores = [40, 30, 1050];
@@ -42,6 +43,7 @@ async function api(path, body) {
     method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
   });
   const data = await response.json();
+  if (!response.ok) track('error', { path: path.replace(/[0-9a-f-]{36}/, ':id'), status: response.status });
   if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : '요청 정보를 확인하지 못했어요. 다시 시도해 주세요.');
   return data;
 }
@@ -111,6 +113,7 @@ selection.querySelector('.selection-guide img').onclick = event => {
   );
   anim.onfinish = () => { spin = null; };
   spin = { count, from, to, anim };
+  track('mascot_spin', { count });
 };
 selection.querySelectorAll('button').forEach(button => {
   button.onclick = async () => {
@@ -120,6 +123,7 @@ selection.querySelectorAll('button').forEach(button => {
     selection.querySelectorAll('button').forEach(item => { item.disabled = true; });
     try {
       round = selected;
+      track('round_select', { round });
       // Load the selected game while its introduction is visible.
       game.src = `/round${round}/?session_id=${encodeURIComponent(sessionId)}`;
       await explain(`round${round}`);
@@ -143,6 +147,7 @@ start.onclick = async () => {
   try {
     sessionId = (await api('/sessions', {})).id;
     sessionStorage.setItem('math-session', sessionId);
+    track('session_start');
     await show();
   } catch (error) { status.textContent = error.message; }
   finally { start.disabled = false; }
@@ -152,6 +157,11 @@ window.addEventListener('message', event => {
   // 버디 신호는 기록과 무관하다. 라운드 진행 가드 앞에서 갈라 보낸다.
   if (event.data?.type === 'buddy') {
     if (event.data.round === round) buddy.signal(event.data.mood, event.data.why);
+    return;
+  }
+  // 게임 안 행동 기록. 큐는 셸에 있어서 iframe이 닫혀도 남는다.
+  if (event.data?.type === 'track') {
+    if (event.data.round === round) track(event.data.event, event.data.data, round);
     return;
   }
   if (event.data?.type !== 'round-complete' || event.data.round !== round) return;
@@ -166,6 +176,7 @@ next.onclick = async () => {
   next.disabled = true;
   try {
     await api(`/sessions/${sessionId}/rounds/${round}`, {record_id: recordId, proof: recordProof});
+    track('round_done', { round });
     await show();
   } catch (error) {
     status.textContent = `${error.message} 상단의 이동 버튼을 눌러 재시도할 수 있습니다.`;
@@ -178,6 +189,7 @@ next.onclick = async () => {
   finally { next.disabled = false; }
 };
 function goHome() {
+  track('go_home', { completed });
   buddy.hide();
   completed = false;
   selection.hidden = true;
@@ -221,7 +233,7 @@ async function loadRankings() {
   } catch (error) { message.textContent = `${error.message} 새로고침으로 다시 시도해 주세요.`; }
   finally { retry.disabled = false; }
 }
-rankingButton.onclick = () => { welcome.hidden = true; rankingScreen.hidden = false; loadRankings(); };
+rankingButton.onclick = () => { track('ranking_open'); welcome.hidden = true; rankingScreen.hidden = false; loadRankings(); };
 document.querySelector('#ranking-retry').onclick = loadRankings;
 document.querySelector('#ranking-home').onclick = goHome;
 document.querySelector('#registration-form').onsubmit = async event => {
@@ -231,6 +243,7 @@ document.querySelector('#registration-form').onsubmit = async event => {
   button.disabled = true;
   try {
     await api(`/sessions/${sessionId}/register`, {nickname: document.querySelector('#final-nickname').value.trim()});
+    track('register');
     await show();
   } catch (error) { document.querySelector('#registration-status').textContent = error.message; }
   finally { button.disabled = !eligible; }

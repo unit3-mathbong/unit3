@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Court from './Court';
 import { simulateShot, impactPoints, height, rounds as defaultRounds } from './physics';
+import { contactLog, milli } from './contactLog';
 import { request } from './api';
 import { prepareGame } from './prepareGame';
 import { fromVertex, snapVertex } from './vertex';
@@ -15,6 +16,10 @@ const pad4 = value => String(value).padStart(4, '0');
 // 쉘의 단풍이 버디에게 보내는 신호. 기록과 무관하고, 쉘이 없으면 아무 일도 안 한다.
 const buddy = (mood, why) => {
   if (window.parent !== window) window.parent.postMessage({ type: 'buddy', round: 3, mood, why }, location.origin);
+};
+// 쉘의 행동 기록 큐(shared/track.js)로 보낸다. 채점과 무관하고, 쉘이 없으면 아무 일도 안 한다.
+const track = (event, data) => {
+  if (window.parent !== window) window.parent.postMessage({ type: 'track', round: 3, event, data }, location.origin);
 };
 
 // 수비수와 천장은 솔버에서 둘 다 kind:'wall'이다. physics.js는 서버와 공유하므로
@@ -88,6 +93,19 @@ export default function App() {
   const courtClock = useRef(performance.now()), startedAt = useRef(Date.now());
   useEffect(() => { courtClock.current = performance.now(); }, [game.round, courtReady]);
   const level = rounds[game.round];
+  // 생각 시간: 조준할 수 있게 된 시점(코트가 뜨거나 직전 슛이 끝난 때)부터 슛까지.
+  const aimSince = useRef(0);
+  useEffect(() => { if (game.phase === 'aim' && started && courtReady) aimSince.current = performance.now(); }, [game.phase, game.round, started, courtReady]);
+  useEffect(() => {
+    if (!started || !courtReady) return;
+    track('level_shown', { round: game.round, hoop_x: level.x, hoop_y: level.y, obstacles: level.obstacles.length, defenders: level.defenders?.length ?? 0 });
+  }, [game.round, started, courtReady]);
+  // 꼭짓점을 옮긴 과정. 드래그 중 값마다 남기지 않고 300ms 멈췄을 때의 값만 남긴다.
+  useEffect(() => {
+    if (!started || game.phase !== 'aim') return;
+    const id = setTimeout(() => track('param_change', { round: game.round, p: +p, q: +q }), 300);
+    return () => clearTimeout(id);
+  }, [p, q]);
   const inputError = aimError(p, q);
   const valid = started && courtReady && !inputError;
   useEffect(() => {
@@ -108,6 +126,9 @@ export default function App() {
     const startTime = (start - courtClock.current) / 1000 + releaseTime;
     const outcome = simulateShot(+a, +b, level, true, startTime), attempt = game.attempts + 1;
     const shot = { a: +a, b: +b, ...outcome };
+    track('shot', { round: game.round, attempt, p: +p, q: +q, a: +a, b: +b, start_time: milli(startTime), think_ms: Math.round(start - aimSince.current) });
+    track('shot_result', { round: game.round, attempt, success: outcome.success, perfect: outcome.perfect, bank: outcome.bank,
+      rim_hit: outcome.rimHit, deflected: outcome.deflected, contacts: contactLog(outcome.contacts, level) });
     const shots = game.shots.map((items, i) => i === game.round ? [...items, { a: +a, b: +b, start_time: startTime }] : items);
     setGame(g => ({ ...g, phase: 'flying', attempts: attempt, shots, contacts: impactPoints(outcome.contacts), message: '공이 날아갑니다. 포물선을 따라가 보세요!' }));
     buddy('watch');

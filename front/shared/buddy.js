@@ -10,6 +10,9 @@ import {
   MAX_FLIGHT_MS, MAX_TOSS_SPEED, OFFSCREEN_X, PATROL, PET_MS, PHYSICS_DT, SAMPLE_MS,
   SHADOW_FADE, TYPE_MS, WALK_MS,
 } from './buddy-tune.js?v=danpoong-4';
+import { track } from './track.js';
+
+const tenth = value => Math.round(value * 10) / 10;
 
 // 그림이 늘어나면 이 표와 아래 POSE_SPRITE만 고치면 된다. box는 PNG에서 투명 여백을 뺀
 // 실제 고양이 영역이다. 이 영역만큼만 잘라 써야 클릭 판정이 조준 버튼을 훔치지 않는다.
@@ -94,6 +97,7 @@ function build() {
   restText.style.visibility = 'hidden';
   root.querySelector('.buddy-off').onclick = () => {
     enabled = false;
+    track('buddy_off', {}, round);
     try { localStorage.setItem('sm-buddy', 'off'); } catch { /* 저장 실패해도 이번 세션은 꺼진다 */ }
     hide();
   };
@@ -306,12 +310,13 @@ function grab(event) {
   override = null;
   const rect = root.getBoundingClientRect();
   drag = {
-    id: event.pointerId, moved: 0, samples: [],
+    id: event.pointerId, moved: 0, samples: [], at: performance.now(),
     startX: event.clientX, startY: event.clientY,
     offsetX: event.clientX - rect.left - bx, offsetY: rect.bottom - event.clientY - by,
   };
   setPose('held');
   say('held');
+  track('buddy_grab', { x: tenth(bx), y: tenth(by) }, round);
 }
 
 function move(event) {
@@ -331,8 +336,10 @@ function move(event) {
 function release(event) {
   if (!drag || event.pointerId !== drag.id) return;
   const { samples, moved } = drag;
+  const heldMs = Math.round(performance.now() - drag.at);
   drag = null;
   if (moved < 6 || samples.length < 2) {
+    track('buddy_pet', { held_ms: heldMs }, round);
     // 톡 건드린 건 던지기가 아니라 쓰다듬기다.
     hold('pet', PET_MS);
     setPose('pet');
@@ -342,10 +349,10 @@ function release(event) {
   const last = samples[samples.length - 1];
   const reference = samples.find(sample => last.t - sample.t <= SAMPLE_MS) ?? samples[0];
   const seconds = Math.max(0.016, (last.t - reference.t) / 1000);
-  startToss((last.x - reference.x) / seconds, (last.y - reference.y) / seconds);
+  startToss((last.x - reference.x) / seconds, (last.y - reference.y) / seconds, heldMs);
 }
 
-function startToss(vx, vy) {
+function startToss(vx, vy, heldMs) {
   const edge = bounds();
   const cap = MAX_TOSS_SPEED * edge.scale;
   toss = {
@@ -353,6 +360,12 @@ function startToss(vx, vy) {
     vx: clamp(vx, -cap, cap), vy: clamp(vy, -cap, cap),
     resting: false, hurry: false,
   };
+  // 던진 벡터 기록. vx·vy는 속도 상한을 적용한 실제 값, raw는 손이 낸 값. 단위는 px/s, y는 위쪽이 +.
+  track('buddy_toss', {
+    vx: tenth(toss.vx), vy: tenth(toss.vy), raw_vx: tenth(vx), raw_vy: tenth(vy),
+    x: tenth(toss.x), y: tenth(toss.y), w: tenth(edge.right + edge.left), h: tenth(edge.top),
+    scale: tenth(edge.scale), held_ms: heldMs,
+  }, round);
   buzzed = false;
   spinFrom(toss.vx, toss.vy);
   setPose('thrown');

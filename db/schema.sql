@@ -79,6 +79,19 @@ CREATE TABLE IF NOT EXISTS round3_game_starts (
   started_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS game_events (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  session_id CHAR(36) NULL,
+  visitor_id CHAR(36) NULL,
+  round_no TINYINT NOT NULL DEFAULT 0,
+  type VARCHAR(32) NOT NULL,
+  client_ms INT UNSIGNED NOT NULL,
+  payload JSON NULL,
+  created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  INDEX session_idx (session_id, id),
+  INDEX type_idx (type, created_at)
+);
+
 CREATE TABLE IF NOT EXISTS game_sessions (
   id CHAR(36) PRIMARY KEY,
   next_round TINYINT NOT NULL DEFAULT 1,

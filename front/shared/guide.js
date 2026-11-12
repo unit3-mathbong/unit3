@@ -1,3 +1,4 @@
+import { track } from './track.js';
 export const character = {
  name:'단풍이',
  image:'/danpung-front.png',
@@ -117,8 +118,10 @@ export function explain(current){
  const previous=complete;complete=null;previous?.();
  place=current;index=0;render();
  guide.dataset.place=current;
+ track('guide_open',{place:current});
+ const opened=performance.now();
  return new Promise((resolve,reject)=>{
-  complete=resolve;
+  complete=()=>{track('guide_close',{place:current,pages:index+1,read_ms:Math.round(performance.now()-opened)});resolve();};
   try{guide.showModal();next.focus();}
   catch(error){complete=null;guide.close();reject(error);}
  });

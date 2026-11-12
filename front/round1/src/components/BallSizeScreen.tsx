@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { track } from "../track";
 import type { BallProblem } from "../types";
 import schoolAisle from "../../../shared/school-aisle.webp";
 import { AttemptCounter } from "./AttemptCounter";
@@ -31,6 +32,18 @@ export function BallSizeScreen({
     buddy("aim", "formula");
     return () => buddy("aim");
   }, []);
+  // 생각 시간: 문제가 뜬 시점(또는 직전 제출)부터 이번 제출까지.
+  const since = useRef(0);
+  useEffect(() => {
+    since.current = performance.now();
+    track("problem_shown", { stage: "ball_size", question: problem.question });
+  }, [problem.question]);
+  const submit = (value: number) => {
+    const now = performance.now();
+    track("answer_submit", { stage: "ball_size", value, attempt: attemptsUsed + 1, think_ms: Math.round(now - since.current), hint_open: showHint });
+    since.current = now;
+    onSubmit(value);
+  };
   return (
     <div
       className="ball-size-screen flex min-h-screen flex-col items-center justify-center gap-6 bg-cover p-8"
@@ -49,13 +62,13 @@ export function BallSizeScreen({
           </svg>
         </figure>
         <button type="button" className="hint-button" aria-expanded={showHint}
-          onClick={() => setShowHint((value) => !value)}>
+          onClick={() => { track(showHint ? "hint_close" : "hint_open", { stage: "ball_size" }); setShowHint((value) => !value); }}>
           💡 {showHint ? "힌트 접기" : "힌트 보기"}
         </button>
         {showHint && <p className="hint-box">원 둘레 = 2 × 원주율 × 반지름</p>}
       </section>
       <div className="w-72">
-        <NumberAnswerForm onSubmit={onSubmit} disabled={submitting} />
+        <NumberAnswerForm onSubmit={submit} disabled={submitting} />
       </div>
       <AttemptCounter attemptsUsed={attemptsUsed} />
       {feedback && <p className="text-red-700">{feedback}</p>}

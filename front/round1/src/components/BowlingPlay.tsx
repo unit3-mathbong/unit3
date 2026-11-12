@@ -4,6 +4,7 @@ import type { BowlResult, SplitProblem } from "../types";
 import { ResultScreen } from "./ResultScreen";
 import { PerspectiveLane } from "./PerspectiveLane";
 import { playScoreJuice } from "../scoreJuice";
+import { track } from "../track";
 
 // 쉘의 단풍이 버디에게 보내는 신호. 기록과 무관하고, 쉘이 없으면 아무 일도 안 한다.
 const buddy = (mood: string, why?: string) => {
@@ -29,6 +30,18 @@ export function BowlingPlay({ problem, gameId, number, onRestart }: { problem: S
   const juice = useRef<gsap.core.Timeline | null>(null);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); cancelAnimationFrame(animation.current); juice.current?.kill(); }, []);
   useEffect(() => { if (phase === 'aim') buddy(turn === 3 ? 'last' : 'aim'); }, [phase, turn]);
+  // 생각 시간: 조준 화면이 뜬 시점부터 공을 굴릴 때까지.
+  const aimSince = useRef(0);
+  useEffect(() => {
+    aimSince.current = performance.now();
+    track('problem_shown', { stage: 'bowl', turn, rack: problem.racks?.[turn - 1] });
+  }, [turn, problem.racks]);
+  // 조준을 옮긴 과정. 드래그 중 값마다 남기지 않고 300ms 멈췄을 때의 값만 남긴다.
+  useEffect(() => {
+    if (phase !== 'aim') return;
+    const id = setTimeout(() => track('aim_change', { turn, aim }), 300);
+    return () => clearTimeout(id);
+  }, [aim, phase, turn]);
   const allPins = problem.play_pins ?? [];
   const playDiameter = problem.play_ball_diameter ?? problem.ball_diameter * .66;
   const visualDiameter = playDiameter;
@@ -45,6 +58,7 @@ export function BowlingPlay({ problem, gameId, number, onRestart }: { problem: S
   async function roll() {
     if (lock.current || phase !== 'aim') return;
     lock.current = true;
+    track('throw', { turn, aim, view, retry: pending.current !== null, think_ms: Math.round(performance.now() - aimSince.current) });
     pending.current ??= { aim, turn };
     setError('');
     setPhase('rolling');
@@ -52,6 +66,11 @@ export function BowlingPlay({ problem, gameId, number, onRestart }: { problem: S
     try {
       const response = await submitBowl(gameId, pending.current.aim, pending.current.turn);
       setResult(response);
+      // contacts: 서버 시뮬레이션의 충돌 목록. from 0은 공, 그 외는 그 핀이 pin을 쓰러뜨렸다는 뜻.
+      track('throw_result', {
+        turn: response.turn, aim: response.aim, rack, fallen: response.fallen, points: response.points,
+        gutter: Boolean(response.gutter), score: response.score, contacts: response.contacts?.slice(0, 16),
+      });
       setElapsed(0);
       const started = performance.now();
       const duration = response.duration ?? 1.4;
@@ -77,6 +96,7 @@ export function BowlingPlay({ problem, gameId, number, onRestart }: { problem: S
         lock.current = false;
       }, duration * 1000);
     } catch {
+      track('throw_error', { turn });
       setPhase('aim');
       setError('투구를 확인하지 못했어요. 같은 투구로 다시 확인해 주세요.');
       lock.current = false;
@@ -99,7 +119,7 @@ export function BowlingPlay({ problem, gameId, number, onRestart }: { problem: S
       </p>
     </header>
     <div className={`bowl-game-view ${view === 'top' ? 'is-top-view' : ''}`}>
-      <button className="lane-view-toggle" type="button" aria-pressed={view === 'top'} onClick={() => setView(view === 'top' ? 'perspective' : 'top')}>{view === 'top' ? '사선 시점으로 보기' : '위에서 평면으로 보기'}</button>
+      <button className="lane-view-toggle" type="button" aria-pressed={view === 'top'} onClick={() => { track('view_change', { view: view === 'top' ? 'perspective' : 'top' }); setView(view === 'top' ? 'perspective' : 'top'); }}>{view === 'top' ? '사선 시점으로 보기' : '위에서 평면으로 보기'}</button>
       <PerspectiveLane view={view} pins={pins} diameter={visualDiameter} startX={startX} arrowY={problem.arrow_y ?? 24.8} aim={aim} result={result} elapsed={elapsed} onAim={phase === 'aim' && !error ? setAim : undefined} />
     </div>
     <div className="bowl-controls">

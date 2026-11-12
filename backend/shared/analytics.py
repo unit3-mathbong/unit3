@@ -1,11 +1,15 @@
+import json
 import os
 import secrets
 from uuid import UUID
 
 from fastapi import APIRouter, Header, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
+
+from admin_detail import install as install_admin_detail
 
 router = APIRouter()
+EVENT_DATA_BYTES = 2048
 
 
 def initialize(connect):
@@ -14,12 +18,56 @@ def initialize(connect):
             id CHAR(36) PRIMARY KEY, visitor_id CHAR(36) NOT NULL,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             INDEX visitor_idx(visitor_id), INDEX visit_date_idx(created_at))''')
+        # 행동 기록. 클라이언트가 보낸 값이라 점수 판정에는 쓰지 않는다.
+        # 세션 없는 홈 화면 이벤트도 받으므로 game_sessions FK는 걸지 않는다.
+        c.execute('''CREATE TABLE IF NOT EXISTS game_events (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            session_id CHAR(36) NULL, visitor_id CHAR(36) NULL,
+            round_no TINYINT NOT NULL DEFAULT 0, type VARCHAR(32) NOT NULL,
+            client_ms INT UNSIGNED NOT NULL, payload JSON NULL,
+            created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+            INDEX session_idx(session_id, id), INDEX type_idx(type, created_at))''')
         db.commit()
 
 
 class Visit(BaseModel):
     id: UUID
     visitor_id: UUID
+
+
+class Event(BaseModel):
+    round: int = Field(default=0, ge=0, le=3)
+    type: str = Field(pattern=r'^[a-z0-9_]{1,32}$')
+    t: int = Field(ge=0, le=4294967295)
+    data: dict | None = None
+
+    @field_validator('data')
+    @classmethod
+    def small_json(cls, value):
+        if value is None:
+            return value
+        if len(encode(value)) > EVENT_DATA_BYTES:
+            raise ValueError('event data is too large')
+        return value
+
+
+class Events(BaseModel):
+    session_id: UUID | None = None
+    visitor_id: UUID | None = None
+    events: list[Event] = Field(min_length=1, max_length=50)
+
+
+def encode(value):
+    # allow_nan=False: MySQL JSON 컬럼은 NaN/Infinity를 거부한다. ValueError는 422가 된다.
+    return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode('utf-8')
+
+
+def event_rows(payload: Events):
+    session_id = payload.session_id and str(payload.session_id)
+    visitor_id = payload.visitor_id and str(payload.visitor_id)
+    return [(session_id, visitor_id, event.round, event.type, event.t,
+             None if event.data is None else encode(event.data).decode('utf-8'))
+            for event in payload.events]
 
 
 class ResetRequest(BaseModel):
@@ -59,6 +107,14 @@ def install(app, connect):
             db.commit()
         return {'ok': True}
 
+    @router.post('/api/events')
+    def events(payload: Events):
+        with connect() as db, db.cursor() as c:
+            c.executemany('INSERT INTO game_events (session_id,visitor_id,round_no,type,client_ms,payload) '
+                          'VALUES (%s,%s,%s,%s,%s,%s)', event_rows(payload))
+            db.commit()
+        return {'ok': True}
+
     @router.get('/api/admin/stats')
     def stats(authorization: str = Header(default='')):
         authorize(authorization)
@@ -70,6 +126,8 @@ def install(app, connect):
                          FROM game_sessions''')
             result.update(c.fetchone())
             c.execute('SELECT COUNT(*) registrations FROM tournament_registrations')
+            result.update(c.fetchone())
+            c.execute('SELECT COUNT(*) events FROM game_events')
             result.update(c.fetchone())
             c.execute('SELECT round_no, COUNT(*) completions, AVG(score) average_score FROM session_results GROUP BY round_no ORDER BY round_no')
             result['rounds'] = c.fetchall()
@@ -108,7 +166,7 @@ def install(app, connect):
         with connect() as db:
             try:
                 with db.cursor() as c:
-                    for table in ('tournament_registrations', 'session_results',
+                    for table in ('game_events', 'tournament_registrations', 'session_results',
                                   'round1_attempts', 'round1_games', 'round2_verified', 'round2_rankings',
                                   'round3_game_results', 'game_sessions', 'exhibition_visits'):
                         c.execute(f'DELETE FROM {table}')
@@ -118,4 +176,5 @@ def install(app, connect):
                 raise
         return {'ok': True}
 
+    install_admin_detail(app, connect, authorize)
     app.include_router(router)

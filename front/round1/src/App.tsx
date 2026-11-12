@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { startGame, submitBallSize, ApiError } from "./api";
+import { track } from "./track";
 import type { BallProblem, SplitProblem, SplitStageResponse } from "./types";
 import { StartScreen } from "./components/StartScreen";
 import { BallSizeScreen } from "./components/BallSizeScreen";
@@ -76,6 +77,7 @@ export function App() {
     setState({ ...state, submitting: true, feedback: "" });
     try {
       const res = await submitBallSize(gameId, value);
+      track("answer_result", { stage: "ball_size", value, correct: res.correct, attempts_used: res.attempts_used, points: res.points });
       if (res.stage === "split" && res.problem) {
         setState({
           screen: "ball_size_result",

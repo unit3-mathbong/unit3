@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { track } from "../track";
 
 interface NumberAnswerFormProps {
   onSubmit: (value: number) => void;
@@ -11,13 +12,18 @@ export function NumberAnswerForm({
 }: NumberAnswerFormProps) {
   const [value, setValue] = useState("");
   const [error, setError] = useState("");
+  // 고쳐 쓰는 과정 기록. 글자마다 남기지 않고 300ms 멈췄을 때의 값만 남긴다.
+  const editTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(editTimer.current), []);
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (disabled) return;
     const parsed = Number(value);
     if (value.trim() === "") return;
+    clearTimeout(editTimer.current);
     if (!Number.isFinite(parsed) || parsed <= -1000 || parsed >= 1000) {
+      track("answer_invalid", { value });
       setError("-1000보다 크고 1000보다 작은 숫자를 입력해 주세요.");
       return;
     }
@@ -37,7 +43,12 @@ export function NumberAnswerForm({
         step="any"
         inputMode="decimal"
         value={value}
-        onChange={(e) => { setValue(e.target.value); setError(""); }}
+        onChange={(e) => {
+          const typed = e.target.value;
+          setValue(typed); setError("");
+          clearTimeout(editTimer.current);
+          editTimer.current = setTimeout(() => track("answer_edit", { value: typed }), 300);
+        }}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? "answer-error" : undefined}
         disabled={disabled}
