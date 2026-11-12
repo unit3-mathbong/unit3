@@ -1,8 +1,52 @@
 import json
 from datetime import timedelta, timezone
+from tempfile import TemporaryFile
 from uuid import UUID
 
 from fastapi import Header, Query
+from starlette.responses import StreamingResponse
+
+
+EXPORT_BATCH_SIZE = 1000
+EVENT_COLUMNS = ('SELECT id, session_id, visitor_id, round_no AS round, type, '
+                 'client_ms, payload, created_at')
+
+
+class ExportResponse(StreamingResponse):
+    def __init__(self, file):
+        self.file = file
+        super().__init__(self.chunks(), media_type='application/json', headers={
+            'Content-Disposition': 'attachment; filename="admin-events.json"',
+            'Cache-Control': 'no-store',
+            'Content-Length': str(file.seek(0, 2)),
+        })
+        file.seek(0)
+
+    def chunks(self):
+        while chunk := self.file.read(64 * 1024):
+            yield chunk
+
+    async def __call__(self, scope, receive, send):
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self.file.close()
+
+
+def event_filter(now, days, round, type, session_id):
+    conditions = ['created_at >= %s', 'created_at <= %s']
+    params = [now - timedelta(days=days), now]
+    for column, value in (('round_no', round), ('type', type),
+                          ('session_id', str(session_id) if session_id else None)):
+        if value is not None:
+            conditions.append(f'{column} = %s')
+            params.append(value)
+    return ' FROM game_events WHERE ' + ' AND '.join(conditions), params
+
+
+def serialized_event(row):
+    return {**row, 'id': str(row['id']), 'payload': decoded_payload(row['payload']),
+            'created_at': row['created_at'].replace(tzinfo=timezone.utc).isoformat()}
 
 
 def decoded_payload(value):
@@ -15,6 +59,61 @@ def decoded_payload(value):
 
 
 def install(app, connect, authorize):
+    @app.get('/api/admin/detail/export')
+    def export(
+        authorization: str = Header(default=''),
+        days: int = Query(default=7, ge=1, le=90),
+        round: int | None = Query(default=None, ge=0, le=3),
+        type: str | None = Query(default=None, pattern=r'^[a-z0-9_]{1,32}$'),
+        session_id: UUID | None = Query(default=None),
+    ):
+        authorize(authorization)
+        file = TemporaryFile(mode='w+b')
+        try:
+            # Finish the snapshot before sending headers: query/serialization/disk
+            # failures cannot look like a successful, silently truncated export.
+            with connect() as db:
+                try:
+                    with db.cursor() as c:
+                        c.execute("SET time_zone = '+00:00'")
+                        c.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+                        c.execute('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY')
+                        c.execute('SELECT UTC_TIMESTAMP(3) updated_at')
+                        now = c.fetchone()['updated_at']
+                        where, params = event_filter(now, days, round, type, session_id)
+                        c.execute('SELECT MAX(id) high_water' + where, tuple(params))
+                        high_water = c.fetchone()['high_water']
+                        metadata = {'exported_at': now.replace(tzinfo=timezone.utc).isoformat(),
+                                    'filters': {'days': days, 'round': round, 'type': type,
+                                                'session_id': str(session_id) if session_id else None}}
+                        file.write(json.dumps(metadata).encode()[:-1] + b',"events":[')
+                        before = None
+                        first = True
+                        while high_water is not None:
+                            batch_where = where + ' AND id <= %s'
+                            batch_params = params + [high_water]
+                            if before is not None:
+                                batch_where += ' AND id < %s'
+                                batch_params.append(before)
+                            c.execute(EVENT_COLUMNS + batch_where + ' ORDER BY id DESC LIMIT %s',
+                                      tuple(batch_params + [EXPORT_BATCH_SIZE]))
+                            rows = c.fetchall()
+                            for row in rows:
+                                data = json.dumps(serialized_event(row), ensure_ascii=False,
+                                                  allow_nan=False).encode('utf-8')
+                                file.write((b'' if first else b',') + data)
+                                first = False
+                            if len(rows) < EXPORT_BATCH_SIZE:
+                                break
+                            before = rows[-1]['id']
+                        file.write(b']}')
+                finally:
+                    db.rollback()
+            return ExportResponse(file)
+        except BaseException:
+            file.close()
+            raise
+
     @app.get('/api/admin/detail')
     def detail(
         authorization: str = Header(default=''),
@@ -32,14 +131,7 @@ def install(app, connect, authorize):
             c.execute("SET time_zone = '+00:00'")
             c.execute('SELECT UTC_TIMESTAMP(3) updated_at')
             now = c.fetchone()['updated_at']
-            conditions = ['created_at >= %s', 'created_at <= %s']
-            params = [now - timedelta(days=days), now]
-            for column, value in (('round_no', round), ('type', type),
-                                  ('session_id', str(session_id) if session_id else None)):
-                if value is not None:
-                    conditions.append(f'{column} = %s')
-                    params.append(value)
-            where = ' FROM game_events WHERE ' + ' AND '.join(conditions)
+            where, params = event_filter(now, days, round, type, session_id)
             c.execute('SELECT COUNT(*) events, COUNT(DISTINCT session_id) sessions, '
                       'COUNT(DISTINCT visitor_id) visitors, '
                       'COALESCE(SUM(session_id IS NULL), 0) sessionless' + where, tuple(params))
@@ -58,15 +150,10 @@ def install(app, connect, authorize):
             if before_id is not None:
                 event_where += ' AND id < %s'
                 event_params.append(before_id)
-            c.execute('SELECT id, session_id, visitor_id, round_no AS round, type, '
-                      'client_ms, payload, created_at' + event_where +
+            c.execute(EVENT_COLUMNS + event_where +
                       ' ORDER BY id DESC LIMIT %s', tuple(event_params + [limit + 1]))
             rows = c.fetchall()
-        events = []
-        for row in rows[:limit]:
-            events.append({**row, 'id': str(row['id']),
-                           'payload': decoded_payload(row['payload']),
-                           'created_at': row['created_at'].replace(tzinfo=timezone.utc)})
+        events = [serialized_event(row) for row in rows[:limit]]
         return {'summary': summary, 'types': types, 'rounds': rounds, 'days': daily,
                 'events': events,
                 'next_cursor': events[-1]['id'] if len(rows) > limit else None,

@@ -5,6 +5,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.testclient import TestClient
 
 import analytics
+import admin_detail
 
 
 NOW = datetime(2026, 11, 12, 16, 0, 0)
@@ -21,6 +22,10 @@ class FakeDB:
         self.types = []
         self.rounds = []
         self.days = []
+        self.snapshot = None
+        self.rollbacks = 0
+        self.exits = 0
+        self.fail_batch = False
 
     def connect(self):
         self.connections += 1
@@ -30,18 +35,27 @@ class FakeDB:
         return self
 
     def __exit__(self, *args):
-        pass
+        self.exits += 1
+
+    def rollback(self):
+        self.rollbacks += 1
 
     def cursor(self):
         return self
 
     def execute(self, sql, params=None):
         self.calls.append((sql, params))
-        assert sql.startswith(('SELECT ', 'SET time_zone'))
+        assert sql.startswith(('SELECT ', 'SET ', 'START TRANSACTION'))
+        if sql.startswith('START TRANSACTION'):
+            self.snapshot = list(self.rows)
+        if self.fail_batch and 'id < %s' in sql:
+            raise RuntimeError('batch failed')
 
     def fetchone(self):
         if 'UTC_TIMESTAMP' in self.calls[-1][0]:
             return {'updated_at': NOW}
+        if 'MAX(id)' in self.calls[-1][0]:
+            return {'high_water': max((row['id'] for row in self.snapshot), default=None)}
         return self.summary
 
     def fetchall(self):
@@ -52,6 +66,16 @@ class FakeDB:
             return self.rounds
         if 'GROUP BY day' in sql:
             return self.days
+        if 'id <= %s' in sql:
+            params = self.calls[-1][1]
+            if 'id < %s' in sql:
+                high_water, before, limit = params[-3:]
+            else:
+                high_water, limit = params[-2:]
+                before = high_water + 1
+            return sorted((row for row in self.snapshot
+                           if row['id'] <= high_water and row['id'] < before),
+                          key=lambda row: row['id'], reverse=True)[:limit]
         return self.rows
 
 
@@ -179,3 +203,146 @@ def test_payload_decoding_and_exact_limit(api, payload, expected):
     result = get(client, {'limit': 1}).json()
     assert result['events'][0]['payload'] == expected
     assert result['next_cursor'] is None
+
+
+def export(client, params=None, token='Bearer secret'):
+    return client.get('/api/admin/detail/export', params=params,
+                      headers={'Authorization': token} if token is not None else {})
+
+
+@pytest.mark.parametrize('token', [None, '', 'Bearer wrong'])
+def test_export_auth(api, token):
+    client, db = api
+    response = export(client, token=token)
+    assert response.status_code == 401
+    assert response.headers['cache-control'] == 'no-store'
+    assert db.connections == 0
+
+
+def test_export_unconfigured_auth(api, monkeypatch):
+    client, db = api
+    monkeypatch.delenv('ADMIN_TOKEN')
+    response = export(client)
+    assert response.status_code == 503
+    assert response.headers['cache-control'] == 'no-store'
+    assert db.connections == 0
+
+
+@pytest.mark.parametrize('params', [
+    {'days': 0}, {'days': 91}, {'days': 'x'}, {'days': '1.5'},
+    {'round': -1}, {'round': 4}, {'round': 'x'},
+    {'type': ''}, {'type': 'A'}, {'type': 'x' * 33}, {'type': "x' OR 1=1"},
+    {'session_id': 'bad'},
+])
+def test_export_validation(api, params):
+    client, db = api
+    response = export(client, params)
+    assert response.status_code == 422
+    assert response.headers['cache-control'] == 'no-store'
+    assert db.connections == 0
+
+
+@pytest.fixture
+def export_files(monkeypatch):
+    files = []
+    original = admin_detail.TemporaryFile
+
+    def tracked(*args, **kwargs):
+        file = original(*args, **kwargs)
+        files.append(file)
+        return file
+
+    monkeypatch.setattr(admin_detail, 'TemporaryFile', tracked)
+    return files
+
+
+def test_export_empty_defaults_and_cleanup(api, export_files):
+    client, db = api
+    response = export(client)
+    assert response.status_code == 200
+    assert response.json() == {
+        'exported_at': '2026-11-12T16:00:00+00:00',
+        'filters': {'days': 7, 'round': None, 'type': None, 'session_id': None},
+        'events': [],
+    }
+    assert response.headers['cache-control'] == 'no-store'
+    assert response.headers['content-type'] == 'application/json'
+    assert response.headers['content-disposition'] == 'attachment; filename="admin-events.json"'
+    assert int(response.headers['content-length']) == len(response.content)
+    assert db.rollbacks == 1 and db.exits == 2
+    assert export_files[0].closed
+
+
+@pytest.mark.parametrize('days,round_no', [(1, 0), (90, 3)])
+def test_export_all_batches_filters_and_parity(api, days, round_no, export_files):
+    client, db = api
+    size = admin_detail.EXPORT_BATCH_SIZE
+    payloads = ['{"ok":true}', None, b'{"x":2}', {'x': 3}, '[]', 'invalid']
+    db.rows = [event(BIG_ID - i, payloads[i % len(payloads)]) for i in range(size + 7)]
+    expected_first = get(client, {'limit': 100}).json()['events']
+    db.calls.clear()
+    filters = dict(days=days, round=round_no, type='home', session_id=SESSION)
+    response = export(client, filters)
+    assert response.status_code == 200
+    result = response.json()
+    assert result['filters'] == filters
+    assert len(result['events']) == size + 7
+    assert result['events'][:100] == expected_first
+    assert [row['id'] for row in result['events']] == [str(BIG_ID - i) for i in range(size + 7)]
+    assert db.calls[:3] == [
+        ("SET time_zone = '+00:00'", None),
+        ('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ', None),
+        ('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY', None),
+    ]
+    params = (NOW - timedelta(days=days), NOW, round_no, 'home', SESSION)
+    for sql, values in db.calls[4:]:
+        assert values[:5] == params
+        assert 'created_at >= %s AND created_at <= %s' in sql
+        assert 'round_no = %s AND type = %s AND session_id = %s' in sql
+        assert SESSION not in sql and 'home' not in sql
+    assert db.calls[5][1] == params + (BIG_ID, size)
+    assert db.calls[6][1] == params + (BIG_ID, BIG_ID - size + 1, size)
+    assert len(db.calls) == 7
+    assert db.rollbacks == 1
+    assert export_files[0].closed
+
+
+def test_export_batch_failure_does_not_return_partial_json(api, export_files):
+    client, db = api
+    db.rows = [event(i + 1, '{}') for i in range(admin_detail.EXPORT_BATCH_SIZE + 1)]
+    db.fail_batch = True
+    with pytest.raises(RuntimeError, match='batch failed'):
+        export(client)
+    assert db.rollbacks == 1 and db.exits == 2
+    assert export_files[0].closed
+
+
+def test_export_serialization_failure_cleanup(api, export_files):
+    client, db = api
+    db.rows = [event(1, {'invalid': float('nan')})]
+    with pytest.raises(ValueError):
+        export(client)
+    assert db.rollbacks == 1 and db.exits == 2
+    assert export_files[0].closed
+
+
+def test_export_send_failure_closes_file():
+    import asyncio
+    from tempfile import TemporaryFile
+
+    file = TemporaryFile(mode='w+b')
+    file.write(b'{}')
+    response = admin_detail.ExportResponse(file)
+
+    async def send(message):
+        raise OSError('disconnected')
+
+    async def receive():
+        return {'type': 'http.disconnect'}
+
+    async def run():
+        await response({'type': 'http', 'asgi': {'spec_version': '2.4'}}, receive, send)
+
+    with pytest.raises(Exception):
+        asyncio.run(run())
+    assert file.closed

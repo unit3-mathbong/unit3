@@ -23,6 +23,13 @@ const roundLabels = {0: '0 · 공통 화면', 1: '1 · 볼링', 2: '2 · 야구'
 let token = '', generation = 0, controller = null, busy = false, authenticated = false;
 let applied = null, cursor = null, rowCount = 0;
 const seen = new Set();
+let exporting = false;
+const downloadURLs = new Map();
+function releaseDownload(url) {
+  clearTimeout(downloadURLs.get(url));
+  downloadURLs.delete(url);
+  URL.revokeObjectURL(url);
+}
 const number = value => Number(value ?? 0).toLocaleString('ko-KR');
 const label = (map, key) => Object.hasOwn(map, key) ? map[key] : key;
 function node(tag, text, className) {
@@ -50,11 +57,15 @@ function setBusy(value) {
   for (const el of $('filters').querySelectorAll('input, select, button')) el.disabled = value;
   for (const el of document.querySelectorAll('.session-button')) el.disabled = value;
   $('more').disabled = value;
+  $('export').disabled = value || !authenticated || !applied;
+  $('cancel-export').hidden = !exporting;
 }
 function clearSession(message, error = false) {
   generation++;
   controller?.abort();
   controller = null;
+  exporting = false;
+  for (const url of downloadURLs.keys()) releaseDownload(url);
   token = '';
   authenticated = false;
   applied = null;
@@ -242,6 +253,61 @@ async function load(params, more = false) {
     if (requestGeneration === generation) { controller = null; setBusy(false); }
   }
 }
+async function exportJSON() {
+  if (busy || !authenticated || !token || !applied) return;
+  const requestGeneration = generation;
+  const query = new URLSearchParams(applied);
+  query.delete('before_id');
+  query.delete('limit');
+  const requestController = new AbortController();
+  controller = requestController;
+  let timedOut = false;
+  const timeout = setTimeout(() => { timedOut = true; requestController.abort(); }, 120000);
+  exporting = true;
+  setBusy(true);
+  status('적용된 조건의 전체 기록을 준비하고 있습니다. 기록이 많으면 시간이 걸릴 수 있습니다…');
+  try {
+    const response = await fetch(`/api/admin/detail/export?${query}`, {
+      method: 'GET', headers: {Authorization: `Bearer ${token}`}, cache: 'no-store', signal: requestController.signal,
+    });
+    if (requestGeneration !== generation) return;
+    if (response.status === 401) {
+      clearSession(responseError(401), true);
+      $('key').focus();
+      return;
+    }
+    if (!response.ok) throw new Error(responseError(response.status));
+    // Parsing the complete body rejects truncated JSON before any file is offered.
+    const data = await response.json();
+    if (requestGeneration !== generation) return;
+    if (requestController.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+    if (!data || typeof data.exported_at !== 'string' || !data.filters || !Array.isArray(data.events) ||
+        data.events.some(event => !event || typeof event.id !== 'string')) {
+      throw new Error('내보내기 응답 형식을 확인할 수 없습니다. 파일을 저장하지 않았습니다.');
+    }
+    const blob = new Blob([JSON.stringify(data, null, 2)], {type: 'application/json;charset=utf-8'});
+    const url = URL.createObjectURL(blob);
+    // Give the browser time to begin reading the Blob; logout also revokes it.
+    downloadURLs.set(url, setTimeout(() => releaseDownload(url), 60000));
+    const link = node('a');
+    link.href = url;
+    link.download = `sm-events-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+    link.hidden = true;
+    document.body.append(link);
+    try { link.click(); } catch (error) { releaseDownload(url); throw error; } finally { link.remove(); }
+    status(`적용된 조건의 전체 기록 ${number(data.events.length)}건을 JSON 다운로드로 전달했습니다. 브라우저의 다운로드 목록을 확인해 주세요.`);
+  } catch (error) {
+    if (requestGeneration !== generation) return;
+    const message = requestController.signal.aborted
+      ? timedOut ? '내보내기 대기 시간(2분)을 초과했습니다. 기간을 줄이거나 잠시 후 다시 시도해 주세요.' : '내보내기를 취소했습니다.'
+      : error.name === 'SyntaxError' ? '응답이 완전한 JSON이 아니어서 파일을 저장하지 않았습니다.'
+      : error instanceof TypeError ? '내보내기에 실패했습니다. 연결 상태를 확인해 주세요.' : error.message;
+    status(`${message} 기존 조회 결과는 그대로 유지됩니다.`, true);
+  } finally {
+    clearTimeout(timeout);
+    if (requestGeneration === generation) { controller = null; exporting = false; setBusy(false); }
+  }
+}
 for (const [value, text] of Object.entries(eventLabels)) {
   const option = node('option', text);
   option.value = value;
@@ -258,6 +324,8 @@ $('login').addEventListener('submit', event => {
 $('filters').addEventListener('submit', event => { event.preventDefault(); if (!busy) load(readFilters()); });
 $('reset').addEventListener('click', () => { if (!busy) { $('filters').reset(); load(readFilters()); } });
 $('more').addEventListener('click', () => { if (applied && cursor) load(applied, true); });
+$('export').addEventListener('click', exportJSON);
+$('cancel-export').addEventListener('click', () => { if (exporting) controller?.abort(); });
 $('logout').addEventListener('click', () => { clearSession('로그아웃했습니다. 화면의 기록과 관리자 키를 지웠습니다.'); $('key').focus(); });
 // Also clear data before a page can enter the browser's back/forward cache.
 window.addEventListener('pagehide', () => clearSession('다시 접속해 주세요.'));
