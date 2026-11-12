@@ -28,6 +28,10 @@ export function pickLine(pool, state, now, mood, random = Math.random, force = f
 /** 원인이 붙은 오답은 연속으로 틀린 횟수만큼 뒤쪽(더 큰 힌트) 대사를 고른다. */
 export const hintLine = (pool, streak) => pool[Math.min(streak, pool.length - 1)] ?? null;
 
+/** 실패 힌트 말풍선이 떠 있는 동안에는 '마지막 기회' 인사를 미룬다. 기다릴 ms를 돌려준다.
+ *  농구는 두 번째 실패 직후 곧바로 마지막 조준으로 넘어가서, 안 미루면 힌트가 바로 덮인다. */
+export const hintWait = (mood, hintUntil, now) => (mood === 'last' ? Math.max(0, hintUntil - now) : 0);
+
 /** 조준 상태로 이만큼 아무 일도 없으면 인사하고 밖으로 나간다. 사건 기분은 금세 지나가므로 뺀다. */
 export const shouldLeave = (mood, idleMs) => (mood === 'aim' || mood === 'last') && idleMs >= LEAVE_MS;
 

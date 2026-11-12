@@ -89,7 +89,8 @@
   -webkit-user-drag: none;
 }
 
-/* 말풍선: 한 줄 고정. 두 줄이 되면 게임을 가린다 — 길이는 테스트가 막는다. */
+/* 말풍선: 넓은 화면에선 한 줄, 좁은 화면에선 두 줄로 접힌다 — 길이는 테스트가 막는다.
+   폭을 화면 절반으로 묶어야 가운데 정렬(buddy.js positionBubble)일 때 화면 밖으로 안 나간다. */
 .buddy-bubble {
   position: absolute;
   bottom: calc(var(--cat-h, 72px) + 12px);
@@ -97,10 +98,11 @@
   transform: translateX(var(--bub-shift, -50%));
   margin: 0;
   padding: 7px 12px;
-  max-width: min(324px, 92vw);
-  white-space: nowrap;
+  /* 절대 배치라 폭을 안 주면 고양이 폭에 맞춰 단어마다 접힌다. */
+  width: max-content;
+  max-width: min(324px, 50vw);
+  word-break: keep-all;
   overflow: hidden;
-  text-overflow: ellipsis;
   font-size: 13px;
   line-height: 1.5;
   color: #193d57;

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import {
   MAX_OFFSCREEN_MS,
-  hintLine, nextTarget, patrolOffscreen, patrolStep, pickLine, pickPool, poseFor, shouldLeave, tossStep, walkDuration,
+  hintLine, hintWait, nextTarget, patrolOffscreen, patrolStep, pickLine, pickPool, poseFor, shouldLeave, tossStep, walkDuration,
 } from './buddy-brain.js';
 // 숫자는 전부 buddy-tune.js에 있다. 이 테스트가 그 파일의 불변식을 지킨다.
 import {
@@ -59,6 +59,11 @@ test('pickPool은 실패 원인별로 갈리고 모르는 원인은 공용으로
   assert.deepEqual(pickPool(LINES, 1, 'aim', 'formula'), ['원 둘레의 공식은 2 × 원주율 × 반지름이다옹.']);
   assert.deepEqual(pickPool(LINES, 1, 'aim'), LINES[1].aim.default);
   assert.deepEqual(pickPool(LINES, 1, 'aim', '없는원인'), LINES[1].aim.default);
+  // 볼링 칭찬도 갈린다. 일부만 쓰러뜨리면 이유를 말하고, 전부면 그냥 칭찬한다.
+  assert.equal(pickPool(LINES, 1, 'cheer', 'partial'), LINES[1].cheer.partial);
+  assert.equal(pickPool(LINES, 1, 'cheer'), LINES[1].cheer.default);
+  // 야구에서 막힌 건 답이 맞았을 때만 온다. 첫마디가 그걸 말해 줘야 한다.
+  assert.match(pickPool(LINES, 2, 'fail', 'blocked')[0], /계산은 맞았/u);
 });
 
 test('연속으로 틀릴수록 뒤쪽(더 큰) 힌트가 나오고 끝에서 멈춘다', () => {
@@ -69,6 +74,13 @@ test('연속으로 틀릴수록 뒤쪽(더 큰) 힌트가 나오고 끝에서 �
   for (const round of [1, 2, 3]) {
     for (const [why, lines] of Object.entries(LINES[round].fail)) assert.equal(lines.length, 3, `${round}.fail.${why}`);
   }
+});
+
+test('힌트가 떠 있는 동안에는 마지막 기회 인사를 미룬다', () => {
+  assert.equal(hintWait('last', 3000, 1000), 2000);
+  assert.equal(hintWait('last', 3000, 3000), 0, '힌트가 끝났으면 바로 말한다');
+  assert.equal(hintWait('last', 0, 1000), 0, '힌트가 없었으면 바로 말한다');
+  for (const mood of ['aim', 'watch', 'cheer', 'perfect', 'fail']) assert.equal(hintWait(mood, 3000, 1000), 0, `${mood}는 안 미룬다`);
 });
 
 test('모든 대사가 한 줄 한 문장이고 28자를 넘지 않는다', () => {

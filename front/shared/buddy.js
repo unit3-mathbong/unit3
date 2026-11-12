@@ -1,10 +1,10 @@
 // 경기 중 화면 아래를 돌아다니는 단풍이. 쉘(shell.js)이 띄우고, 게임 3개가 postMessage로 기분을 보낸다.
 // 로직은 buddy-brain.js, 숫자는 buddy-tune.js, 대사는 buddy-lines.js. 여기는 DOM과 입력만 맡는다.
-import { LINES } from './buddy-lines.js?v=danpoong-4';
+import { LINES } from './buddy-lines.js?v=danpoong-5';
 import {
   MAX_OFFSCREEN_MS,
-  hintLine, patrolOffscreen, patrolStep, pickLine, pickPool, poseFor, shouldLeave, tossStep, walkDuration,
-} from './buddy-brain.js?v=danpoong-4';
+  hintLine, hintWait, patrolOffscreen, patrolStep, pickLine, pickPool, poseFor, shouldLeave, tossStep, walkDuration,
+} from './buddy-brain.js?v=danpoong-5';
 import {
   BASE_VIEWPORT, BUBBLE_MS, DIZZY_MS, EDGE, IDLE_YAWN_MS, LEAVE_SPEED_MUL, MAX_CATCH_UP,
   MAX_FLIGHT_MS, MAX_TOSS_SPEED, OFFSCREEN_X, PATROL, PET_MS, PHYSICS_DT, SAMPLE_MS,
@@ -49,6 +49,8 @@ let patrol = { phase: 'roam', until: 0, x: 0.5, side: -1 };
 let currentPose = '', currentSprite = '';
 let lastLine = '', lastSpokenAt = -Infinity, idleSince = 0;
 let failStreak = 0;   // 연속 오답 수. 클수록 큰 힌트를 말하고, 성공하면 0으로 돌아간다
+let hintUntil = 0;    // 실패 힌트 말풍선이 떠 있는 시각(Date.now 기준). 그동안 'last' 인사는 기다린다
+let lateTimer = 0;    // 미뤄 둔 'last' 인사
 let override = null, drag = null, toss = null;
 let offscreenSince = 0;
 let logicTimer = 0, watchTimer = 0, raf = 0, bubbleTimer = 0, typeTimer = 0, bumpTimer = 0;
@@ -184,6 +186,7 @@ function say(key, force = false) {
   if (!line) return;
   lastLine = line;
   lastSpokenAt = Date.now();
+  hintUntil = key === 'fail' && why ? lastSpokenAt + BUBBLE_MS + line.length * TYPE_MS : 0;
   clearTimeout(bubbleTimer);
   clearInterval(typeTimer);
   positionBubble();
@@ -440,6 +443,7 @@ function stopToss() {
 export function show(nextRound) {
   round = Number(nextRound) || 1;
   failStreak = 0;
+  hintUntil = 0;
   if (!enabled) return;
   build();
   visible = true;
@@ -470,6 +474,7 @@ export function hide() {
   stopToss();
   clearInterval(logicTimer);
   clearInterval(watchTimer);
+  clearTimeout(lateTimer);
   clearTimeout(bubbleTimer);
   clearInterval(typeTimer);
   if (root) { root.hidden = true; root.dataset.say = 'off'; }
@@ -481,7 +486,7 @@ export function signal(nextMood, nextWhy) {
   const changed = nextMood !== mood || nextWhy !== why;
   mood = nextMood;
   why = nextWhy ?? null;
-  if (changed) idleSince = performance.now();
+  if (changed) { idleSince = performance.now(); clearTimeout(lateTimer); }
   if (mood === 'cheer' || mood === 'perfect') failStreak = 0;
   if (drag || toss) return;   // 집혀 있거나 날아가는 중엔 포즈를 안 뺏는다
   // 기분이 바뀌는 순간이 곧 '다음 문제' 또는 '플레이어가 뭘 했다'다. 나가 있었으면 데려온다.
@@ -498,5 +503,9 @@ export function signal(nextMood, nextWhy) {
   override = null;
   ensureOnScreen();
   setPose(poseFor(mood, 0, patrol.phase));
-  if (changed) say(mood);
+  if (!changed) return;
+  // 힌트 말풍선이 떠 있으면 다 읽은 뒤에 '마지막 기회'를 말한다. 그 사이 기분이 바뀌면 취소된다.
+  const wait = hintWait(mood, hintUntil, Date.now());
+  if (wait) lateTimer = setTimeout(() => { if (visible && mood === 'last' && !drag && !toss) say('last'); }, wait);
+  else say(mood);
 }

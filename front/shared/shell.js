@@ -1,6 +1,6 @@
 
 import { explain } from './guide.js?v=danpoong-9';
-import * as buddy from './buddy.js?v=danpoong-5';
+import * as buddy from './buddy.js?v=danpoong-7';
 import { track } from './track.js';
 
 const names = ['볼링', '야구', '농구'];
