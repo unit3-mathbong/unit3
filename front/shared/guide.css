@@ -4,6 +4,8 @@ body #cat-guide-layer[data-place="round1"] #cat-guide{bottom:clamp(28px,8dvh,80p
 
 #cat-guide{box-sizing:border-box;position:absolute;right:24px;bottom:24px;margin:0;padding:8px;width:min(756px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;display:grid;grid-template-columns:minmax(0,1fr) 264px;gap:20px;align-items:end}
 #cat-guide-layer[open] #cat-guide{animation:cat-arrive 220ms ease-out}
+/* Keep transformed artwork out of the dialogue's scrollable overflow. */
+#cat-guide .cat-guide-artwork{min-width:0;margin:-140px 0 0;padding-top:140px;contain:paint;overflow:clip}
 #cat-guide-layer::backdrop{background:#102c48b8;backdrop-filter:blur(3px)}
 #cat-guide>div{position:relative;background:#fffbea;border:3px solid #193d57;padding:24px;box-shadow:5px 5px #236b8b}
 #cat-guide>div:after{content:'';position:absolute;right:-15px;bottom:36px;width:22px;height:22px;background:#fffbea;border-top:3px solid #193d57;border-right:3px solid #193d57;transform:rotate(45deg)}

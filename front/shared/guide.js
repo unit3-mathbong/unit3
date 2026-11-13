@@ -30,7 +30,8 @@ const progress=document.createElement('small');
 const next=document.createElement('button');next.type='button';next.autofocus=true;
 // 건너뛰기는 Esc와 같다: 남은 대사 없이 닫고 다음 단계로 넘긴다. '다음' 연타에 안 걸리게 반대편 구석에 둔다.
 const skip=document.createElement('button');skip.type='button';skip.id='cat-guide-skip';skip.textContent='건너뛰기 ≫';skip.onclick=()=>guide.close();
-bubble.append(title,skip,progress,speech,next);characterPanel.append(bubble,image);guide.append(characterPanel);document.body.append(guide);
+const artwork=document.createElement('figure');artwork.className='cat-guide-artwork';artwork.append(image);
+bubble.append(title,skip,progress,speech,next);characterPanel.append(bubble,artwork);guide.append(characterPanel);document.body.append(guide);
 let place='',index=0,complete=null;
 let turning=false,turnAnimation=null,turnGeneration=0,turnTarget=0,typeTimer=null;
 function showText(text,count){typed.textContent=text.slice(0,count);untyped.textContent=text.slice(count);}
