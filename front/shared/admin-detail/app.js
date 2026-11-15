@@ -85,6 +85,8 @@ function clearSession(message, error = false) {
 function readFilters() {
   const params = new URLSearchParams(new FormData($('filters')));
   for (const [key, value] of [...params]) if (!value) params.delete(key);
+  // datetime-local has no zone; the page works in KST throughout.
+  for (const key of ['start', 'end']) if (params.has(key)) params.set(key, `${params.get(key).slice(0, 16)}:00+09:00`);
   params.set('limit', '50');
   return params;
 }
@@ -121,7 +123,11 @@ function overview(data, params) {
   distribution('rounds', data.rounds, 'round', value => label(roundLabels, value) ?? '라운드 없음');
   distribution('types', data.types, 'type', value => `${label(eventLabels, value)} (${value})`);
   distribution('day-chart', data.days, 'day', value => value);
-  $('applied').textContent = `최근 ${params.get('days')}일 · ${params.has('round') ? label(roundLabels, params.get('round')) : '전체 라운드'} · ${params.get('type') || '전체 유형'} · ${params.has('session_id') ? `세션 ${params.get('session_id')}` : '전체 세션'}`;
+  const clock = key => params.get(key).slice(0, 16).replace('T', ' ');
+  const period = params.has('start') || params.has('end')
+    ? `${params.has('start') ? clock('start') : `종료 전 ${params.get('days')}일`} ~ ${params.has('end') ? clock('end') : '현재'} (KST)`
+    : `최근 ${params.get('days')}일`;
+  $('applied').textContent = `${period} · ${params.has('round') ? label(roundLabels, params.get('round')) : '전체 라운드'} · ${params.get('type') || '전체 유형'} · ${params.has('session_id') ? `세션 ${params.get('session_id')}` : '전체 세션'}`;
   $('updated').textContent = `집계 조회 시각: ${time(data.updated_at)} (KST)`;
 }
 function payloadView(payload) {
@@ -197,7 +203,7 @@ function responseError(code) {
   const messages = {
     401: '관리자 키가 올바르지 않거나 인증이 만료되었습니다. 다시 접속해 주세요.',
     403: '이 기록에 접근할 권한이 없습니다.',
-    422: '조회 조건을 확인해 주세요. 일수, 유형 또는 세션 ID 형식이 올바르지 않습니다.',
+    422: '조회 조건을 확인해 주세요. 일수, 유형, 세션 ID 형식이 올바르지 않거나 시각 범위가 잘못되었습니다(시작이 종료보다 늦음, 미래 시작, 90일 초과).',
     429: '관리자 요청 한도에 도달했습니다. 잠시 기다린 뒤 다시 시도해 주세요.',
     503: '상세 기록 서비스를 현재 사용할 수 없습니다. 서버 설정이나 데이터베이스 상태를 확인해 주세요. 관리자 키 오류와는 다릅니다.',
   };
@@ -322,7 +328,8 @@ $('login').addEventListener('submit', event => {
   load(readFilters());
 });
 $('filters').addEventListener('submit', event => { event.preventDefault(); if (!busy) load(readFilters()); });
-$('reset').addEventListener('click', () => { if (!busy) { $('filters').reset(); load(readFilters()); } });
+// The #reset button shadows form.reset, so call the prototype method.
+$('reset').addEventListener('click', () => { if (!busy) { HTMLFormElement.prototype.reset.call($('filters')); load(readFilters()); } });
 $('more').addEventListener('click', () => { if (applied && cursor) load(applied, true); });
 $('export').addEventListener('click', exportJSON);
 $('cancel-export').addEventListener('click', () => { if (exporting) controller?.abort(); });

@@ -3,7 +3,8 @@
 <form id="login"><label>관리자 키 <input id="key" type="password" required autocomplete="current-password"></label><button>접속</button></form><p id="status" role="status"></p>
 <section id="dashboard" hidden><button id="refresh">새로고침</button> <button id="export">JSON 다운로드</button> <button id="logout">로그아웃</button><p id="export-status" role="status"></p><p>30초마다 갱신 · 방문자는 익명 브라우저 기준이며 실제 사람 수와 다릅니다. 방문 횟수는 메인 문서 로드(새로고침 포함) 횟수입니다. 관리자 화면은 집계하지 않습니다.</p><div id="metrics"></div><h2>라운드별 결과</h2><div id="rounds"></div><h2>최근 30개 집계일 (한국 시간)</h2><div id="days"></div><h2>게임 로그</h2>
 <label class="log-filter"><input id="hide-stale" type="checkbox" checked aria-describedby="filter-help">6시간 초과 진행 중 로그 숨기기</label>
-<p id="filter-help">기록은 삭제되지 않습니다. 목록과 JSON 다운로드에만 적용되며 요약 통계는 바뀌지 않습니다. JSON은 현재 페이지가 아닌 조건에 맞는 전체 로그를 포함합니다.</p>
+<div class="log-range"><label>게임 시작 시각 (KST) 부터 <input id="log-start" type="datetime-local" aria-describedby="filter-help"></label><label>까지 <input id="log-end" type="datetime-local" aria-describedby="filter-help"></label></div>
+<p id="filter-help">기록은 삭제되지 않습니다. 숨기기와 시각 범위(게임 시작 시각 기준, 분 단위, 비우면 제한 없음)는 목록과 JSON 다운로드에만 적용되며 요약 통계는 바뀌지 않습니다. JSON은 현재 페이지가 아닌 조건에 맞는 전체 로그를 포함합니다.</p>
 <p id="log-count" role="status">최신순 · 페이지당 100개</p><div id="logs" tabindex="0" role="region" aria-label="게임 로그 표"></div>
 <form id="pagination" aria-label="게임 로그 페이지 이동" novalidate><button id="previous" type="button" disabled>이전</button><input id="page-number" type="text" inputmode="numeric" value="1" aria-label="페이지 번호" aria-describedby="page-help page-error" disabled><span>/ <span id="page-total">0</span></span><button id="next" type="button" disabled>다음</button></form>
 <p id="page-help">페이지 번호를 입력하고 Enter 키를 누르세요.</p><p id="page-error" role="alert"></p>

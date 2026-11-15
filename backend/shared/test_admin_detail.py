@@ -262,7 +262,8 @@ def test_export_empty_defaults_and_cleanup(api, export_files):
     assert response.status_code == 200
     assert response.json() == {
         'exported_at': '2026-11-12T16:00:00+00:00',
-        'filters': {'days': 7, 'round': None, 'type': None, 'session_id': None},
+        'filters': {'days': 7, 'round': None, 'type': None, 'session_id': None,
+                    'start': None, 'end': None},
         'events': [],
     }
     assert response.headers['cache-control'] == 'no-store'
@@ -285,7 +286,7 @@ def test_export_all_batches_filters_and_parity(api, days, round_no, export_files
     response = export(client, filters)
     assert response.status_code == 200
     result = response.json()
-    assert result['filters'] == filters
+    assert result['filters'] == {**filters, 'start': None, 'end': None}
     assert len(result['events']) == size + 7
     assert result['events'][:100] == expected_first
     assert [row['id'] for row in result['events']] == [str(BIG_ID - i) for i in range(size + 7)]
@@ -346,3 +347,51 @@ def test_export_send_failure_closes_file():
     with pytest.raises(Exception):
         asyncio.run(run())
     assert file.closed
+
+
+START = '2026-11-12T14:00:00+09:00'
+END = '2026-11-12T14:30:00+09:00'
+START_UTC = datetime(2026, 11, 12, 5, 0)
+END_UTC = datetime(2026, 11, 12, 5, 30)
+
+
+@pytest.mark.parametrize('request_fn,first', [(get, 2), (export, 4)])
+def test_time_range_replaces_days_window(api, request_fn, first):
+    client, db = api
+    response = request_fn(client, {'start': START, 'end': END})
+    assert response.status_code == 200
+    for sql, values in db.calls[first:]:
+        assert values[:2] == (START_UTC, END_UTC)
+        assert 'created_at >= %s AND created_at <= %s' in sql
+    if request_fn is export:
+        assert response.json()['filters']['start'] == START
+        assert response.json()['filters']['end'] == END
+
+
+@pytest.mark.parametrize('params,bounds', [
+    ({'end': END, 'days': 2}, (END_UTC - timedelta(days=2), END_UTC)),
+    ({'start': START}, (START_UTC, NOW)),
+    ({'end': '2026-11-13T00:00:00Z'}, (NOW - timedelta(days=7), NOW)),
+    ({'start': '2026-08-14T16:00:00Z'}, (NOW - timedelta(days=90), NOW)),
+])
+def test_partial_time_range(api, params, bounds):
+    client, db = api
+    assert get(client, params).status_code == 200
+    assert db.calls[2][1] == bounds
+
+
+@pytest.mark.parametrize('request_fn', [get, export])
+@pytest.mark.parametrize('params', [
+    {'start': 'x'}, {'end': 'x'}, {'start': '2026-11-12T14:00'},
+    {'end': '2026-11-12T14:00:00'}, {'start': END, 'end': START},
+    {'start': '2026-11-12T16:00:01Z'}, {'start': '2026-08-14T15:59:59Z'},
+    {'end': '2026-08-01T00:00:00Z', 'start': '2026-05-01T00:00:00Z'},
+])
+def test_time_range_validation(api, request_fn, params, request):
+    client, db = api
+    if request_fn is export:
+        request.getfixturevalue('export_files')
+    response = request_fn(client, params)
+    assert response.status_code == 422
+    assert response.headers['cache-control'] == 'no-store'
+    assert not any('FROM game_events' in sql for sql, _ in db.calls)

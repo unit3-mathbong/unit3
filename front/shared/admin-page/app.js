@@ -8,6 +8,15 @@ const filter = document.querySelector('#hide-stale');
 const pageError = document.querySelector('#page-error');
 const exportButton = document.querySelector('#export');
 const exportStatus = document.querySelector('#export-status');
+const range = {start: document.querySelector('#log-start'), end: document.querySelector('#log-end')};
+function logQuery() {
+  const query = new URLSearchParams({hide_stale: filter.checked});
+  // datetime-local has no zone; this dashboard works in KST throughout.
+  for (const [key, input] of Object.entries(range)) if (input.value) query.set(key, `${input.value.slice(0, 16)}:00+09:00`);
+  return query;
+}
+const rangeText = () => range.start.value || range.end.value
+  ? ` · 시작 시각 ${range.start.value.replace('T', ' ') || '처음'} ~ ${range.end.value.replace('T', ' ') || '현재'}` : '';
 function clearPageError() {
   pageError.textContent = '';
   pageInput.removeAttribute('aria-invalid');
@@ -42,7 +51,7 @@ async function refresh({automatic = false, preserveDraft = true} = {}) {
   const currentRequest=++requestId;
   renderPagination(true);
   try {
-    const response=await fetch(`/api/admin/stats?page=${page}&hide_stale=${filter.checked}`,{headers:{Authorization:`Bearer ${token}`},cache:'no-store',signal:AbortSignal.timeout(15000)});
+    const response=await fetch(`/api/admin/stats?page=${page}&${logQuery()}`,{headers:{Authorization:`Bearer ${token}`},cache:'no-store',signal:AbortSignal.timeout(15000)});
     const data=await response.json();
     if(!response.ok) throw new Error(data.detail || '통계를 불러오지 못했습니다. 다시 시도해 주세요.');
     if (!token || requestGeneration!==generation || currentRequest!==requestId) return;
@@ -69,14 +78,14 @@ async function refresh({automatic = false, preserveDraft = true} = {}) {
 }
 document.querySelector('#login').onsubmit=e=>{e.preventDefault();if(busy)return;generation++;token=document.querySelector('#key').value;document.querySelector('#key').value='';refresh();};
 document.querySelector('#refresh').onclick=refresh;
-document.querySelector('#logout').onclick=()=>{generation++;requestId++;exportId++;token='';busy=false;exporting=false;exportButton.disabled=false;exportButton.textContent='JSON 다운로드';exportStatus.textContent='';page=1;totalPages=0;clearPageError();renderPagination();document.querySelector('#dashboard').hidden=true;for(const id of ['metrics','rounds','days','logs'])document.getElementById(id).replaceChildren();status.textContent='로그아웃했습니다.';};
+document.querySelector('#logout').onclick=()=>{generation++;requestId++;exportId++;token='';busy=false;exporting=false;exportButton.disabled=false;exportButton.textContent='JSON 다운로드';exportStatus.textContent='';range.start.value=range.end.value='';page=1;totalPages=0;clearPageError();renderPagination();document.querySelector('#dashboard').hidden=true;for(const id of ['metrics','rounds','days','logs'])document.getElementById(id).replaceChildren();status.textContent='로그아웃했습니다.';};
 function navigate(target) {
   page=target;
   clearPageError();
   pageInput.value=String(page);
   refresh({preserveDraft:false});
 }
-filter.onchange=()=>navigate(1);
+filter.onchange=range.start.onchange=range.end.onchange=()=>navigate(1);
 document.querySelector('#previous').onclick=()=>{if(!busy && page>1)navigate(page-1);};
 document.querySelector('#next').onclick=()=>{if(!busy && page<totalPages)navigate(page+1);};
 pageInput.oninput=clearPageError;
@@ -97,18 +106,18 @@ exportButton.onclick=async()=>{
   if(!token || exporting)return;
   const currentExport=++exportId;
   const requestGeneration=generation;
-  const hideStale=filter.checked;
+  const hideStale=filter.checked, query=logQuery(), rangeLabel=rangeText();
   exporting=true;exportButton.disabled=true;exportButton.textContent='JSON 준비 중…';
   exportStatus.textContent='선택한 조건의 전체 로그를 준비하고 있습니다.';
   try {
-    const response=await fetch(`/api/admin/export?hide_stale=${hideStale}`,{headers:{Authorization:`Bearer ${token}`},cache:'no-store',signal:AbortSignal.timeout(60000)});
+    const response=await fetch(`/api/admin/export?${query}`,{headers:{Authorization:`Bearer ${token}`},cache:'no-store',signal:AbortSignal.timeout(60000)});
     const data=await response.json();
     if(!response.ok)throw new Error(data.detail || '다운로드하지 못했습니다. 다시 시도해 주세요.');
     if(requestGeneration!==generation || currentExport!==exportId)return;
     const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
     const a=document.createElement('a');a.href=url;a.download='sm-exhibition-stats.json';a.click();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
-    exportStatus.textContent=`전체 로그 JSON 다운로드를 시작했습니다. (6시간 초과 진행 중 로그 ${hideStale?'숨김':'포함'})`;
+    exportStatus.textContent=`전체 로그 JSON 다운로드를 시작했습니다. (6시간 초과 진행 중 로그 ${hideStale?'숨김':'포함'}${rangeLabel})`;
   } catch(error) {
     if(requestGeneration===generation && currentExport===exportId)exportStatus.textContent=error.name==='TimeoutError'?'다운로드 응답이 지연됩니다. 다시 시도해 주세요.':`JSON 다운로드 실패: ${error.message}`;
   } finally {

@@ -3,11 +3,13 @@ from datetime import timedelta, timezone
 from tempfile import TemporaryFile
 from uuid import UUID
 
-from fastapi import Header, Query
+from fastapi import Header, HTTPException, Query
+from pydantic import AwareDatetime
 from starlette.responses import StreamingResponse
 
 
 EXPORT_BATCH_SIZE = 1000
+MAX_RANGE = timedelta(days=90)
 EVENT_COLUMNS = ('SELECT id, session_id, visitor_id, round_no AS round, type, '
                  'client_ms, payload, created_at')
 
@@ -33,9 +35,18 @@ class ExportResponse(StreamingResponse):
             self.file.close()
 
 
-def event_filter(now, days, round, type, session_id):
+def naive_utc(value):
+    return value and value.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def event_filter(now, days, round, type, session_id, start=None, end=None):
+    # start/end are optional minute-level bounds; days only fills a missing start.
+    upper = min(naive_utc(end) or now, now)
+    lower = naive_utc(start) or upper - timedelta(days=days)
+    if not timedelta(0) <= upper - lower <= MAX_RANGE:
+        raise HTTPException(422, '시각 범위를 확인해 주세요. 시작이 종료보다 늦거나 90일을 넘습니다.')
     conditions = ['created_at >= %s', 'created_at <= %s']
-    params = [now - timedelta(days=days), now]
+    params = [lower, upper]
     for column, value in (('round_no', round), ('type', type),
                           ('session_id', str(session_id) if session_id else None)):
         if value is not None:
@@ -66,6 +77,8 @@ def install(app, connect, authorize):
         round: int | None = Query(default=None, ge=0, le=3),
         type: str | None = Query(default=None, pattern=r'^[a-z0-9_]{1,32}$'),
         session_id: UUID | None = Query(default=None),
+        start: AwareDatetime | None = Query(default=None),
+        end: AwareDatetime | None = Query(default=None),
     ):
         authorize(authorization)
         file = TemporaryFile(mode='w+b')
@@ -80,12 +93,14 @@ def install(app, connect, authorize):
                         c.execute('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY')
                         c.execute('SELECT UTC_TIMESTAMP(3) updated_at')
                         now = c.fetchone()['updated_at']
-                        where, params = event_filter(now, days, round, type, session_id)
+                        where, params = event_filter(now, days, round, type, session_id, start, end)
                         c.execute('SELECT MAX(id) high_water' + where, tuple(params))
                         high_water = c.fetchone()['high_water']
                         metadata = {'exported_at': now.replace(tzinfo=timezone.utc).isoformat(),
                                     'filters': {'days': days, 'round': round, 'type': type,
-                                                'session_id': str(session_id) if session_id else None}}
+                                                'session_id': str(session_id) if session_id else None,
+                                                'start': start and start.isoformat(),
+                                                'end': end and end.isoformat()}}
                         file.write(json.dumps(metadata).encode()[:-1] + b',"events":[')
                         before = None
                         first = True
@@ -121,6 +136,8 @@ def install(app, connect, authorize):
         round: int | None = Query(default=None, ge=0, le=3),
         type: str | None = Query(default=None, pattern=r'^[a-z0-9_]{1,32}$'),
         session_id: UUID | None = Query(default=None),
+        start: AwareDatetime | None = Query(default=None),
+        end: AwareDatetime | None = Query(default=None),
         before_id: int | None = Query(default=None, gt=0),
         limit: int = Query(default=50, ge=1, le=100),
     ):
@@ -131,7 +148,7 @@ def install(app, connect, authorize):
             c.execute("SET time_zone = '+00:00'")
             c.execute('SELECT UTC_TIMESTAMP(3) updated_at')
             now = c.fetchone()['updated_at']
-            where, params = event_filter(now, days, round, type, session_id)
+            where, params = event_filter(now, days, round, type, session_id, start, end)
             c.execute('SELECT COUNT(*) events, COUNT(DISTINCT session_id) sessions, '
                       'COUNT(DISTINCT visitor_id) visitors, '
                       'COALESCE(SUM(session_id IS NULL), 0) sessionless' + where, tuple(params))

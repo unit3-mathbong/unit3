@@ -4,7 +4,7 @@ import secrets
 from uuid import UUID
 
 from fastapi import APIRouter, Header, HTTPException, Query
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
 from admin_detail import install as install_admin_detail
 
@@ -117,23 +117,33 @@ def install(app, connect):
 
     @router.get('/api/admin/stats')
     def stats(page: int = Query(default=1, ge=1), hide_stale: bool = True,
+              start: AwareDatetime | None = None, end: AwareDatetime | None = None,
               authorization: str = Header(default='')):
         authorize(authorization)
-        return stats_data(page, hide_stale)
+        return stats_data(page, hide_stale, start, end)
 
     @router.get('/api/admin/export')
-    def export(hide_stale: bool = True, authorization: str = Header(default='')):
+    def export(hide_stale: bool = True, start: AwareDatetime | None = None,
+               end: AwareDatetime | None = None, authorization: str = Header(default='')):
         authorize(authorization)
-        return stats_data(None, hide_stale)
+        return stats_data(None, hide_stale, start, end)
 
-    def stats_data(page, hide_stale):
+    def stats_data(page, hide_stale, start, end):
+        if start and end and start > end:
+            raise HTTPException(422, '시작 시각이 종료 시각보다 늦습니다.')
         with connect() as db, db.cursor() as c:
-            where, params = '', ()
+            conditions, params = [], ()
             if hide_stale:
                 # Freeze the boundary so count and rows use the same cutoff.
                 c.execute('SELECT CURRENT_TIMESTAMP(3) - INTERVAL 6 HOUR cutoff')
                 params = (c.fetchone()['cutoff'],)
-                where = ' WHERE NOT (s.finished_at IS NULL AND s.started_at < %s)'
+                conditions.append('NOT (s.finished_at IS NULL AND s.started_at < %s)')
+            # Epoch bounds stay correct whatever the session time zone is.
+            for operator, bound in (('>=', start), ('<=', end)):
+                if bound:
+                    conditions.append(f's.started_at {operator} FROM_UNIXTIME(%s)')
+                    params += (bound.timestamp(),)
+            where = ' WHERE ' + ' AND '.join(conditions) if conditions else ''
             c.execute('SELECT COUNT(*) visits, COUNT(DISTINCT visitor_id) visitors FROM exhibition_visits')
             result = c.fetchone()
             c.execute('''SELECT COUNT(*) starts, COALESCE(SUM(next_round=4),0) completions,

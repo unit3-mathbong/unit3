@@ -1,4 +1,6 @@
 """Admin log contract, using only the opt-in disposable Docker MySQL fixture."""
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from fastapi import APIRouter, FastAPI
 from fastapi.testclient import TestClient
@@ -8,6 +10,11 @@ from test_sql_integrity import mysql
 
 
 AUTH = {'Authorization': 'Bearer secret'}
+NOW = datetime.fromtimestamp(1794484800, timezone.utc)  # the seeded fixture's clock
+
+
+def kst(delta):
+    return (NOW + delta).astimezone(timezone(timedelta(hours=9))).isoformat()
 
 
 def client_for(monkeypatch, connect):
@@ -91,6 +98,31 @@ def test_pagination_order_and_export(api, hide_stale, total):
         k: v for k, v in pages[0].items() if k not in ('logs', 'pagination')}
 
 
+@pytest.mark.parametrize('start,end,ids', [
+    (timedelta(hours=-7, minutes=-30), timedelta(hours=-6, minutes=-30), {'completed'}),
+    (timedelta(hours=-7), timedelta(hours=-7), {'completed'}),
+    (timedelta(hours=-6, seconds=-1), timedelta(hours=-6, seconds=1), {'stale', 'boundary', 'recent'}),
+    (timedelta(hours=-7, seconds=1), timedelta(hours=-6, seconds=-2), set()),
+])
+def test_time_range_filters_logs_only(api, start, end, ids):
+    unfiltered = get(api, 'export', hide_stale=False)
+    params = dict(hide_stale=False, start=kst(start), end=kst(end))
+    exported = get(api, 'export', **params)
+    assert {row['id'] for row in exported['logs']} == ids
+    assert {k: v for k, v in exported.items() if k != 'logs'} == {
+        k: v for k, v in unfiltered.items() if k != 'logs'}
+    page = get(api, **params)
+    assert page['logs'] == exported['logs']
+    assert page['pagination']['total'] == len(ids)
+
+
+def test_open_ended_time_range_combines_with_stale_filter(api):
+    since = get(api, 'export', start=kst(timedelta(hours=-6)))
+    assert len(since['logs']) == 207 and 'completed' not in {row['id'] for row in since['logs']}
+    until = get(api, 'export', end=kst(timedelta(hours=-6)))
+    assert {row['id'] for row in until['logs']} == {'boundary', 'completed'}
+
+
 @pytest.mark.parametrize('path', ['stats', 'export'])
 @pytest.mark.parametrize('token', [None, 'wrong', 'Bearer wrong'])
 def test_auth_without_database(monkeypatch, path, token):
@@ -108,7 +140,10 @@ def test_auth_without_database(monkeypatch, path, token):
 
 
 @pytest.mark.parametrize('params', [{'page': 0}, {'page': -1}, {'page': 'x'},
-                                  {'page': '1.5'}, {'hide_stale': 'x'}])
+                                  {'page': '1.5'}, {'hide_stale': 'x'},
+                                  {'start': 'x'}, {'end': '2026-11-12T14:00'},
+                                  {'start': '2026-11-12T14:30:00+09:00',
+                                   'end': '2026-11-12T14:00:00+09:00'}])
 def test_validation_without_database(monkeypatch, params):
     def forbidden():
         pytest.fail('invalid request reached database')
