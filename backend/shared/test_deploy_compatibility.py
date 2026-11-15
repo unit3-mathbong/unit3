@@ -15,7 +15,8 @@ def test_generated_deployment_phases():
                    and any(isinstance(target, ast.Name) and target.id == 'commands' for target in node.targets))
     # Evaluate only the command template, not any archive/SSH/file-writing code.
     commands = eval(compile(ast.Expression(command), '<deployment-template>', 'eval'),
-                    {'release': 'offline-test', 'payload': 'offline-payload\n'})
+                    {'release': 'offline-test', 'payload': 'offline-payload\n',
+                     'manifest': '', 'force': 0})
     steps = ['python3 scripts/check_deploy_env.py', ' build > build.log', 'mysqldump',
              'test -s ~/integrated-game/backups/offline-test.sql', ' stop front shared',
              'up -d --wait --wait-timeout 180 round1 round2 round3',
@@ -75,3 +76,57 @@ def test_cleanup_owned_partial_and_complete_rows(mysql, monkeypatch):
         assert sql(f'SELECT COUNT(*) FROM {table} WHERE id={records[owned][number].record_id};') == '0'
         assert sql(f'SELECT COUNT(*) FROM {table} WHERE id={records[unrelated][number].record_id};') == '1'
     assert sql(f'SELECT COUNT(*) FROM round1_attempts WHERE game_id={records[owned][1].record_id};') == '0'
+
+
+def deploy_definitions():
+    """deploy.py's manifest function and command template, without running the deployment."""
+    tree = ast.parse((ROOT / 'scripts/deploy.py').read_text())
+    keep = [node for node in tree.body if isinstance(node, (ast.Import, ast.ImportFrom))
+            or isinstance(node, ast.FunctionDef) and node.name == 'service_hashes']
+    scope = {}
+    exec(compile(ast.Module(keep, []), '<deploy-manifest>', 'exec'), scope)
+    template = next(node.value for node in tree.body if isinstance(node, ast.Assign)
+                    and getattr(node.targets[0], 'id', '') == 'commands')
+    return scope['service_hashes'], lambda **names: eval(
+        compile(ast.Expression(template), '<deployment-template>', 'eval'), names)
+
+
+def test_deploy_replaces_only_changed_services(tmp_path):
+    import io, subprocess, tarfile
+    service_hashes, commands = deploy_definitions()
+    base = {'compose.yaml': 'a', 'db/schema.sql': 'a', 'front/index.html': 'a', 'backend/Dockerfile': 'a',
+            'backend/round1/main.py': 'a', 'backend/round2/obstacles.py': 'a',
+            'backend/round3/app/main.py': 'a', 'backend/shared/main.py': 'a'}
+
+    def manifest(**changes):
+        data = io.BytesIO()
+        with tarfile.open(fileobj=data, mode='w:gz') as tar:
+            for name, text in {**base, **changes}.items():
+                info = tarfile.TarInfo(name)
+                info.size = len(text)
+                tar.addfile(info, io.BytesIO(text.encode()))
+        return service_hashes(data.getvalue())
+
+    def changed(deployed, new, force=0):
+        script = commands(release='r', payload='', manifest=new, force=force)
+        script = script[script.index('cat > manifest'):script.index('if [ -n "$changed" ]')]
+        home = tmp_path / 'integrated-game'
+        home.mkdir(exist_ok=True)
+        (home / 'deployed.manifest').unlink(missing_ok=True)
+        if deployed is not None:
+            (home / 'deployed.manifest').write_text(deployed)
+        result = subprocess.run(['bash', '-e'], input=script, text=True, capture_output=True, check=True,
+                                cwd=tmp_path, env={'HOME': str(tmp_path), 'PATH': '/usr/bin:/bin'})
+        return result.stdout.strip().removeprefix('DEPLOY_CHANGED: ')
+
+    old = manifest()
+    assert changed(old, old) == 'none'
+    assert changed(None, old) == 'all'  # first deploy, or the previous one failed midway
+    assert changed(old, old, force=1) == 'all'
+    for path, services in [('backend/shared/main.py', 'shared'), ('backend/round1/main.py', 'round1'),
+                           ('backend/round3/app/main.py', 'round3'), ('front/index.html', 'front'),
+                           ('backend/round2/obstacles.py', 'round2 shared'),
+                           ('backend/Dockerfile', 'round1 round2 round3 shared'),
+                           ('db/schema.sql', 'none'), ('compose.yaml', 'all')]:
+        assert changed(old, manifest(**{path: 'b'})) == services, path
+    assert changed(old, manifest(**{'front/new.js': 'a', 'backend/shared/main.py': 'b'})) == 'shared front'
